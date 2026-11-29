@@ -204,7 +204,7 @@
   :bindings (("C-c m a" . mailx-select-account)
              ("C-c m v" . mailx-jump-to-tier)
              ("C-c m s" . mailx-bulk-stage-current-view)
-             ("C-c o c" . mailx-capture-task)
+             ("C-c o c m" . mailx-capture-task)
              ("C-c m r" . mailx-generate-refile-rule)
              ("C-c m u" . mailx-sync-and-classify-async))
   :commands ((cmdr-spec-command :category mu4e

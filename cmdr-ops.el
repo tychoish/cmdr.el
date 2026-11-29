@@ -430,7 +430,7 @@ These are likely opened by jump-to-definition."
   (require 'package)
   (let ((killed (thread-last
                   '("/usr/share/emacs/.*" "/usr/lib/go/.*" ".*/src/emacs.*/src/.*")
-                  (append (cons package-user-dir package-directory-list))
+                  (append (cons (expand-file-name package-user-dir) package-directory-list))
                   (seq-mapcat #'force-kill-buffers-matching-path)
                   (seq-filter #'stringp)
                   (seq-map #'cmdr--minimize-path))))
