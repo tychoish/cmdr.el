@@ -30,6 +30,9 @@
          (cmdr-spec--loaded-autoloads (make-hash-table :test #'eq))
          (cmdr-spec--activating (make-hash-table :test #'eq))
          (cmdr-spec--pending-resources (make-hash-table :test #'eq))
+         (cmdr-cycle-groups nil)
+         (cmdr-cycle--buffers nil)
+         (cmdr-cycle--group nil)
          (after-load-functions (copy-sequence after-load-functions))
          (cmdr-mode-map (make-sparse-keymap)))
      ,@body))
@@ -133,7 +136,10 @@
 (ert-deftest cmdr-spec-test/all-specs-install-without-conflicts ()
   (let ((cmdr-mode-map (make-sparse-keymap))
         (cmdr-command-table nil)
-        (cmdr-spec--pending nil))
+        (cmdr-spec--pending nil)
+        (cmdr-cycle-groups nil)
+        (cmdr-cycle--buffers nil)
+        (cmdr-cycle--group nil))
     (seq-do #'cmdr-spec-install (seq-map #'cmdr-spec-name cmdr-spec-table))
     (should-not cmdr-spec--pending)
     (should cmdr-command-table)
@@ -841,6 +847,55 @@
   (should-error
    (macroexpand '(cmdr-register-spec :name bad :install-hook (lambda () nil)))
    :type 'user-error))
+
+(ert-deftest cmdr-spec-test/cycle-groups-install-and-bind-deferred-keymaps ()
+  "Cycle groups register on install and bind C-c SPC / C-c C-SPC on feature load."
+  (cmdr-spec-test--with-table
+    (let ((features (copy-sequence features))
+          (test-cmdr-spec--deferred-map nil)
+          (feature-file (make-temp-file "cmdr-cycle-feature-" nil ".el")))
+      (unwind-protect
+          (progn
+            (with-temp-file feature-file
+              (insert ";;; -*- lexical-binding: t; -*-\n"
+                      "(setq test-cmdr-spec--deferred-map (make-sparse-keymap))\n"
+                      "(provide 'cmdr-spec-test-cycle-feature)\n"))
+            (cmdr-register-spec
+              :name cycle-test
+              :feature none
+              :cycle-groups ((:name sample-cycle
+                              :modes (text-mode)
+                              :keymaps ((cmdr-spec-test-cycle-feature test-cmdr-spec--deferred-map)))))
+            (cmdr-spec-install 'cycle-test)
+            (should (cmdr-cycle-group-get 'sample-cycle))
+            (should-not test-cmdr-spec--deferred-map)
+            (should (memq #'cmdr-spec--after-load after-load-functions))
+            (load feature-file nil t)
+            (should (eq (keymap-lookup test-cmdr-spec--deferred-map "C-c SPC")
+                        #'cmdr-cycle-next-buffer))
+            (should (eq (keymap-lookup test-cmdr-spec--deferred-map "C-c C-SPC")
+                        #'cmdr-cycle-previous-buffer)))
+        (delete-file feature-file)))))
+
+(ert-deftest cmdr-spec-test/integrations-register-expected-cycle-groups ()
+  "Integration specs declare cycle groups for magit-dash, denote, and org-agenda."
+  (let ((cmdr-mode-map (make-sparse-keymap))
+        (cmdr-command-table nil)
+        (cmdr-spec--pending nil)
+        (cmdr-cycle-groups nil)
+        (cmdr-cycle--buffers nil)
+        (cmdr-cycle--group nil))
+    (dolist (spec-name '(denote denote-sequence magit-dash org-agenda))
+      (cmdr-spec-install spec-name))
+    (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'denote-dash))
+                   '(denote-dash-mode)))
+    (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'denote-sequence-hierarchy))
+                   '(denote-sequence-hierarchy-mode)))
+    (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'magit-dash))
+                   '(magit-dash-mode magit-dash-actionable-mode
+                     magit-dash-pr-dashboard-mode magit-dash-stack-mode)))
+    (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'org-agenda))
+                   '(org-agenda-mode)))))
 
 (provide 'test-cmdr-spec)
 ;;; test-cmdr-spec.el ends here

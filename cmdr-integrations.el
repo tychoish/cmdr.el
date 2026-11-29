@@ -44,6 +44,10 @@
                      ("x" . (cons "denote-commands" 'execute-extended-denote-command)))
                     (denote-dash denote-dash-org-map
                      ("r" . denote-convert-subtree)))
+  :cycle-groups ((:name denote-dash
+                  :label "denote-dash"
+                  :modes (denote-dash-mode)
+                  :keymaps ((denote-dash denote-dash-mode-map))))
   :commands ((cmdr-spec-command :category denote
                                 :command denote-dash
                                 :description "denote list"
@@ -64,6 +68,15 @@
                                 :command denote-sequence-view-hierarchy
                                 :description "denote sequence hierarchy"
                                 :transient-key "ds")))
+
+(cmdr-register-spec
+  :name denote-sequence
+  :probe denote-sequence-view-hierarchy
+  :feature denote-sequence
+  :cycle-groups ((:name denote-sequence-hierarchy
+                  :label "denote-sequence-hierarchy"
+                  :modes (denote-sequence-hierarchy-mode)
+                  :keymaps ((denote-sequence denote-sequence-hierarchy-mode-map)))))
 
 ;; `magit-dash-open' loads first and enables `magit-dash-global-mode', which
 ;; leaves the main library to load on demand.  The `magit-dash' spec below
@@ -94,6 +107,13 @@
   :doc "Core magit-dash commands; activates once the full library is loaded."
   :feature magit-dash
   :probe magit-dash
+  :cycle-groups ((:name magit-dash
+                  :label "magit-dash"
+                  :modes (magit-dash-mode magit-dash-actionable-mode
+                          magit-dash-pr-dashboard-mode magit-dash-stack-mode)
+                  :keymaps ((magit-dash magit-dash-mode-map)
+                            (magit-dash-pr magit-dash-pr-dashboard-mode-map)
+                            (magit-dash-stack magit-dash-stack-mode-map))))
   :commands ((cmdr-spec-command :category magit-dash
                                 :command magit-dash-sync-all
                                 :description "sync all dashboard repos"
@@ -228,6 +248,15 @@
                                 :command orgx-find-heading
                                 :description "jump to org heading"
                                 :transient-key "oh")))
+
+(cmdr-register-spec
+  :name org-agenda
+  :probe org-agenda
+  :feature org-agenda
+  :cycle-groups ((:name org-agenda
+                  :label "org-agenda"
+                  :modes (org-agenda-mode)
+                  :keymaps ((org-agenda org-agenda-mode-map)))))
 
 (cmdr-register-spec
   :name mcpkit

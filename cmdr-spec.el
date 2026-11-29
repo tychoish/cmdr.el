@@ -29,6 +29,7 @@
 (require 'subr-x)
 (require 'cmdr-keys)
 (require 'cmdr-macros)
+(require 'cmdr-cycle)
 
 (declare-function annotated-completing-read "annotated-completing-read")
 (declare-function cmdr-register-command "cmdr")
@@ -53,7 +54,7 @@ These contain only `cmdr-register-spec' forms and require nothing else."
 
 (cl-defstruct (cmdr-spec (:copier nil))
   "One feature's prefixes, bindings and registry commands."
-  name doc probe autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings transient-suffixes settings feature install-hook activate-hook)
+  name doc probe autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings transient-suffixes settings feature install-hook activate-hook cycle-groups)
 
 (cl-defstruct (cmdr-spec-command (:copier nil))
   "A registry command carried by a spec until `cmdr' loads.
@@ -168,7 +169,7 @@ function symbols or lambda forms."
   (dolist (fn activate-functions)
     (add-hook (cmdr-spec--activate-hook-name name) fn)))
 
-(cl-defmacro cmdr-register-spec (&key name doc probe feature autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings transient-suffixes settings install-hook activate-hook)
+(cl-defmacro cmdr-register-spec (&key name doc probe feature autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings cycle-groups transient-suffixes settings install-hook activate-hook)
   "Register or replace the spec NAME, a required symbol.
 Every argument is quoted data, except COMMANDS, INSTALL-HOOK, and ACTIVATE-HOOK.
 PROBE is a function symbol (must be `fboundp') or library name string
@@ -184,6 +185,9 @@ list of `cmdr-spec-command' forms.
 KEYMAP-BINDINGS is a list of (PACKAGE KEYMAP-SYMBOL . SPEC) defining bindings
 in external keymaps when PACKAGE is loaded.  SPEC may contain :prefixes
 and :bindings options, or direct (KEY . COMMAND) bindings.
+CYCLE-GROUPS is a list of cycle-group plists passed to
+`cmdr-register-cycle-group', plus an optional :keymaps list of
+\\(PACKAGE KEYMAP-SYMBOL) entries that bind `C-c SPC' and `C-c C-SPC'.
 TRANSIENT-SUFFIXES is a list of (PACKAGE PREFIX LOC SUFFIX) or
 (PREFIX LOC SUFFIX) entries passed to `cmdr-transient-insert-suffix-once'.
 SETTINGS is an alist of (SYMBOL . VALUE) settings applied upon installation.
@@ -193,6 +197,11 @@ FEATURE is loaded."
   (declare (indent 0))
   (unless (and name (symbolp name))
     (user-error "cmdr-register-spec requires a symbol :name, got %S" name))
+  (dolist (group cycle-groups)
+    (unless (and (listp group) (symbolp (plist-get group :name)) (plist-get group :name))
+      (user-error "Cycle group must have a symbol :name, got %S" group))
+    (unless (or (plist-get group :modes) (plist-get group :buffers))
+      (user-error "Cycle group %S requires :modes or :buffers" (plist-get group :name))))
   (dolist (entry keymap-bindings)
     (let ((options (cddr entry)))
       (while options
@@ -216,6 +225,7 @@ FEATURE is loaded."
                                 :deferred-keymaps ',deferred-keymaps
                                 :commands (list ,@commands)
                                 :keymap-bindings ',keymap-bindings
+                                :cycle-groups ',cycle-groups
                                 :transient-suffixes ',transient-suffixes
                                 :settings ',settings
                                 :install-hook inst-funcs
@@ -351,10 +361,42 @@ Return non-nil if applied, nil otherwise."
               bindings)
       t)))
 
+(defun cmdr-spec--install-cycle-group (group)
+  "Register cycle group plist GROUP via `cmdr-register-cycle-group'."
+  (cmdr-register-cycle-group
+   :name (plist-get group :name)
+   :label (plist-get group :label)
+   :modes (plist-get group :modes)
+   :buffers (plist-get group :buffers)
+   :sort (plist-get group :sort)
+   :current (plist-get group :current)
+   :display (plist-get group :display)
+   :displayed-p (plist-get group :displayed-p)
+   :commands (plist-get group :commands)))
+
+(defun cmdr-spec--cycle-groups (spec)
+  "Return cycle groups from SPEC, safely ignoring older compiled structs."
+  (when (> (length spec) 16)
+    (cmdr-spec-cycle-groups spec)))
+
+(defun cmdr-spec--cycle-keymap-bindings (spec)
+  "Return keymap-binding entries derived from SPEC's `:cycle-groups'."
+  (seq-mapcat
+   (lambda (group)
+     (seq-map (pcase-lambda (`(,feature ,keymap . ,opts))
+                (let ((next-key (or (plist-get opts :next) "C-c SPC"))
+                      (prev-key (or (plist-get opts :previous) "C-c C-SPC")))
+                  `(,feature ,keymap
+                             (,next-key . cmdr-cycle-next-buffer)
+                             (,prev-key . cmdr-cycle-previous-buffer))))
+              (plist-get group :keymaps)))
+   (cmdr-spec--cycle-groups spec)))
+
 (defun cmdr-spec--activate-keymap-bindings (spec)
   "Apply available external keymaps in SPEC; defer the rest by feature."
   (let (missing)
-    (dolist (entry (cmdr-spec-keymap-bindings spec))
+    (dolist (entry (append (cmdr-spec-keymap-bindings spec)
+                           (cmdr-spec--cycle-keymap-bindings spec)))
       (pcase-let* ((`(,feature ,keymap . ,rest) entry)
                    (prefixes (plist-get rest :prefixes))
                    (bindings (if (keywordp (car-safe rest))
@@ -560,6 +602,7 @@ Installing again is idempotent."
         (cmdr-spec--queue-feature 'cmdr name)))
     (when (cmdr-spec-settings spec)
       (cmdr-spec--apply-settings (cmdr-spec-settings spec)))
+    (seq-do #'cmdr-spec--install-cycle-group (cmdr-spec--cycle-groups spec))
     (run-hooks (cmdr-spec--install-hook-name (cmdr-spec-name spec)))
     (let ((feature (if (map-elt cmdr-spec--activated name)
                        'none
