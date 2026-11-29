@@ -34,7 +34,7 @@
     (should (eq (keymap-lookup cmdr-mode-map "C-c m a") #'mailx-select-account))
     (should (eq (keymap-lookup cmdr-mode-map "C-c m v") #'mailx-jump-to-tier))
     (should (eq (keymap-lookup cmdr-mode-map "C-c m s") #'mailx-bulk-stage-current-view))
-    (should (eq (keymap-lookup cmdr-mode-map "C-c o c") #'mailx-capture-task))
+    (should (eq (keymap-lookup cmdr-mode-map "C-c o c m") #'mailx-capture-task))
     (should (eq (keymap-lookup cmdr-mode-map "C-c m r") #'mailx-generate-refile-rule))
     (should (eq (keymap-lookup cmdr-mode-map "C-c m u") #'mailx-sync-and-classify-async))
     (should (eq popper-display-control nil))
