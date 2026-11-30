@@ -12,7 +12,7 @@
 
 (ert-deftest cmdr-ecosystem-test/install-is-idempotent ()
   (let ((cmdr-mode-map (make-sparse-keymap))
-        (names '(clipboard magit smerge docker shell eat anzu dape projectile popper ediff mailx diff-review)))
+        (names '(clipboard magit smerge docker shell eat anzu dape projectile popper ediff mail diff-review)))
     (seq-do #'cmdr-spec-install names)
     (let ((snapshot (copy-keymap cmdr-mode-map)))
       (seq-do #'cmdr-spec-install names)
@@ -31,12 +31,8 @@
     (should (eq (keymap-lookup cmdr-mode-map "C-c /") #'switch-to-popup-buffer))
     (should (eq (keymap-lookup cmdr-mode-map "C-c M-'") #'popper-kill-latest-popup))
     (should (eq (keymap-lookup cmdr-mode-map "C-c C-M-'") #'popper-toggle-type))
-    (should (eq (keymap-lookup cmdr-mode-map "C-c m a") #'mailx-select-account))
-    (should (eq (keymap-lookup cmdr-mode-map "C-c m v") #'mailx-jump-to-tier))
-    (should (eq (keymap-lookup cmdr-mode-map "C-c m s") #'mailx-bulk-stage-current-view))
+    (should (commandp (keymap-lookup cmdr-mode-map "C-c m")))
     (should (eq (keymap-lookup cmdr-mode-map "C-c o c m") #'mailx-capture-task))
-    (should (eq (keymap-lookup cmdr-mode-map "C-c m r") #'mailx-generate-refile-rule))
-    (should (eq (keymap-lookup cmdr-mode-map "C-c m u") #'mailx-sync-and-classify-async))
     (should (eq popper-display-control nil))
     (should (member 'help-mode popper-reference-buffers))
     (should (member 'arch-install-mode popper-reference-buffers))
@@ -78,9 +74,18 @@
 (defvar mu4e-view-mode-hook nil)
 (defvar mu4e-compose-mode-hook nil)
 
+(ert-deftest cmdr-ecosystem-test/mail-spec-is-wiring-only ()
+  "The mail spec defers to mailx's own keymaps and registers no activate hook."
+  (let ((spec (cmdr-spec-get 'mail)))
+    (should spec)
+    (should (equal (cmdr-spec-feature spec) 'mailx))
+    (should (equal (cmdr-spec-deferred-keymaps spec)
+                   '(("C-c m" mailx mailx-command-map "mailx"))))
+    (should-not (cmdr-spec-activate-hook spec))))
+
 (ert-deftest cmdr-ecosystem-test/mailx-does-not-register-home-frame-hooks ()
   "Mailx owns the lifetime of its home-frame hooks."
-  (should-not (cmdr-spec-activate-hook (cmdr-spec-get 'mailx))))
+  (should-not (cmdr-spec-activate-hook (cmdr-spec-get 'mail))))
 
 (defvar diff-review-file-command-map nil)
 (defvar diff-review-mode-map nil)
@@ -137,28 +142,7 @@
     (should (equal (cmdr-spec-bindings spec)
                    '(("C-c t c" . builder-compile))))))
 
-(defvar afp-suppress-fill-pfunction-list)
 (defvar afp-fill-comments-only-mode-list)
-
-(ert-deftest cmdr-ecosystem-test/fill-spec-registered ()
-  "The fill spec wires aggressive-fill-paragraph to the orgx-fill policy."
-  (let ((spec (cmdr-spec-get 'fill)))
-    (should spec)
-    (should (equal (cmdr-spec-feature spec) 'aggressive-fill-paragraph))
-    (should (equal (cmdr-spec-probe spec) 'orgx-fill-guard-mode))
-    (should (equal (cmdr-spec-activate-hook spec) '(cmdr-fill--suppress-in-aggressive-fill)))))
-
-(ert-deftest cmdr-ecosystem-test/fill-activation-registers-predicate ()
-  (let ((afp-suppress-fill-pfunction-list (list #'ignore))
-        (had-feature (featurep 'orgx-fill)))
-    (unwind-protect
-        (progn
-          (provide 'orgx-fill)
-          (cmdr-fill--suppress-in-aggressive-fill)
-          (cmdr-fill--suppress-in-aggressive-fill)
-          (should (equal afp-suppress-fill-pfunction-list '(orgx-fill-suppressed-p ignore))))
-      (unless had-feature
-        (setq features (delq 'orgx-fill features))))))
 
 (ert-deftest cmdr-ecosystem-test/aggressive-fill-spec-settings ()
   "The aggressive-fill spec limits aggressive filling to comments in prog modes."

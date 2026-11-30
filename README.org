@@ -19,7 +19,7 @@ exception, =cmdr-mode=, is a plain minor mode you turn on yourself).
 |---------------------+------------------------------------------------------------+--------------------------------------------|
 | =cmdr=              | Command registry, =cmdr-menu=, =cmdr-dispatch=             | =transient=, =annotated-completing-read=   |
 | =cmdr-keys=         | Root map =cmdr-mode-map=, prefix and key-binding helpers   | built-ins only                             |
-| =cmdr-macros=       | Toggle, command-generator, hook and deferred-keymap macros | built-ins only                             |
+| =cmdr-macros=       | Toggle, command-generator and deferred-keymap macros       | built-ins only                             |
 | =cmdr-ops=          | Autoloaded interactive operations (windows, buffers, text) | =annotated-completing-read= (at call time) |
 | =cmdr-cycle=        | Generic context-scoped buffer cycling                      | built-ins only                             |
 | =cmdr-mode=         | Global minor mode attaching =cmdr-mode-map=                | =cmdr-keys=                                |
@@ -30,6 +30,13 @@ exception, =cmdr-mode=, is a plain minor mode you turn on yourself).
 
 None of them depends on =xtd-macro= (xtdlib), hud-mode or any personal
 configuration.
+
+Startup, package bootstrapping and opinionated configuration belong to
+[[https://github.com/tychoish/degen.el][degen.el]]; see its
+[[https://github.com/tychoish/degen.el/blob/main/docs/architecture.org][architecture guide]]
+for the package layering.  Cmdr provides the interface and dependency
+injection layer, including =cmdr-frame-mode=.  Lifecycle wiring uses
+minor modes, named hooks and Sprite orchestration.
 
 * Installation
 :PROPERTIES:
@@ -200,8 +207,8 @@ Emacs and common packages for collisions.
   =kill-buffers-matching-mode=, =kill-all-reference-and-source-buffers=,
   =kill-buffers-visiting-missing-files=, =kill-buffer-and-delete-file=,
   =clean-kill-ring-clean=.
-- =cmdr-macros=: =add-lazy-init=, =add-one-shot-hook=,
-  =create-toggle-functions=, =make-read-extended-command-for-prefix=,
+- =cmdr-macros=: =create-toggle-functions=,
+  =make-read-extended-command-for-prefix=,
   and the prefixed =cmdr-bind-deferred-keymap=.
 
 The kill operations keep Emacs's own vetoes

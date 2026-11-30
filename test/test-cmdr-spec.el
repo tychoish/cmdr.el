@@ -147,7 +147,8 @@
     (should (eq (keymap-lookup cmdr-mode-map "C-c r m") #'agent-shell-menu-dispatch))
     (should (eq (keymap-lookup cmdr-mode-map "C-c r s m") #'agent-shell-menu-dispatch))
     (should (eq (keymap-lookup cmdr-mode-map "C-c r s u") #'agent-shell-quota))
-    (should (eq (keymap-lookup cmdr-mode-map "C-c m m") #'mu4e))))
+    (should (commandp (keymap-lookup cmdr-mode-map "C-c m")))
+    (should (eq (keymap-lookup cmdr-mode-map "C-c o c m") #'mailx-capture-task))))
 
 (ert-deftest cmdr-spec-test/elpaish-spec-registers-upgrade-command ()
   (let ((spec (cmdr-spec-get 'elpaish)))

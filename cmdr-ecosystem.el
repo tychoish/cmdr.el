@@ -108,10 +108,7 @@
   :bindings (("C-c h i" . consult-info)
              ("C-c h m" . consult-man)))
 
-(cmdr-register-spec
-  :name consult-eglot
-  :probe consult-eglot-symbols
-  :bindings (("C-c h a" . consult-eglot-symbols)))
+;; consult-eglot bindings moved into `eglox-global-mode-map' (eglox.el).
 
 (cmdr-register-spec
   :name revbufs
@@ -189,24 +186,19 @@
              (ediff-split-window-function . split-window-horizontally)))
 
 (autoload 'mailx-select-account "mailx" nil t)
-(autoload 'mailx-jump-to-tier "mailx-views" nil t)
-(autoload 'mailx-bulk-stage-current-view "mailx-bulk" nil t)
 (autoload 'mailx-capture-task "mailx-org" nil t)
-(autoload 'mailx-generate-refile-rule "mailx" nil t)
-(autoload 'mailx-sync-and-classify-async "mailx-org" nil t)
-(autoload 'mailx-compose-reply "mailx" nil t)
 (autoload 'cmdr-frame-record-home-frame "cmdr-frame")
 
+;; mailx owns its bindings: `mailx-command-map' (in mailx-keys.el) holds
+;; the mailx and mu4e commands beneath C-c m, and mailx's minor modes
+;; carry the compose and headers bindings.  This spec only wires the
+;; prefix, the capture binding, and the registry entries.
 (cmdr-register-spec
-  :name mailx
+  :name mail
   :probe mailx-select-account
-  :prefixes (("C-c m" . "mail"))
-  :bindings (("C-c m a" . mailx-select-account)
-             ("C-c m v" . mailx-jump-to-tier)
-             ("C-c m s" . mailx-bulk-stage-current-view)
-             ("C-c o c m" . mailx-capture-task)
-             ("C-c m r" . mailx-generate-refile-rule)
-             ("C-c m u" . mailx-sync-and-classify-async))
+  :feature mailx
+  :deferred-keymaps (("C-c m" mailx mailx-command-map "mailx"))
+  :bindings (("C-c o c m" . mailx-capture-task))
   :commands ((cmdr-spec-command :category mu4e
                                 :command mailx-select-account
                                 :display-name "mail-select-account"
@@ -236,20 +228,15 @@
                                 :command mailx-sync-and-classify-async
                                 :display-name "mail-sync-and-classify"
                                 :description "sync and classify mail async"
-                                :transient-key "mu"))
-  :keymap-bindings
-  ((message message-mode-map
-    :bindings (("M-q" . ignore)))
-   (mu4e-compose mu4e-compose-minor-mode-map
-    :bindings (("R" . mailx-compose-reply)
-               ("<remap> <mu4e-context-switch>" . mu4e-compose-context-switch)))
-   (mu4e-headers mu4e-headers-mode-map
-    :bindings (("C-r" . mailx-compose-reply)
-               ("B" . mailx-bulk-stage-current-view)
-               ("c" . mailx-capture-task)
-               ("o" . mu4e-headers-mark-for-unread)
-               ("u" . mu4e-headers-mark-for-unread)
-               (";" . mu4e-mark-resolve-deferred-marks)))))
+                                :transient-key "mu")
+             (cmdr-spec-command :category mu4e
+                                :command mu4e-compose-mail
+                                :description "compose new email"
+                                :transient-key "mc")
+             (cmdr-spec-command :category mu4e
+                                :command mu4e
+                                :description "open mu4e dashboard"
+                                :transient-key "mm")))
 
 (autoload 'agent-shell-switch-buffer "agent-shell" nil t)
 (autoload 'agent-shell-quota "agent-shell-quota" nil t)
@@ -320,28 +307,14 @@
   :activate-hook #'builder-mode
   :bindings (("C-c t c" . builder-compile)))
 
-(declare-function orgx-fill-suppressed-p "orgx-fill")
-(defvar afp-suppress-fill-pfunction-list)
-
-(defun cmdr-fill--suppress-in-aggressive-fill ()
-  "Make `aggressive-fill-paragraph' honor the `orgx-fill' no-fill policy."
-  (require 'orgx-fill)
-  (add-to-list 'afp-suppress-fill-pfunction-list #'orgx-fill-suppressed-p))
-
 (cmdr-register-spec
   :name aggressive-fill
   :doc "Only fill comments in programming modes."
   :probe "aggressive-fill-paragraph"
   :settings ((afp-fill-comments-only-mode-list prog-mode)))
 
-;; `orgx-fill-guard-mode' itself is enabled from the org and markdown mode
-;; hooks (see `sprite-state-mode-hooks'); this only wires aggressive filling.
-(cmdr-register-spec
-  :name fill
-  :doc "Keep aggressive filling out of headings, code blocks and drawers."
-  :probe orgx-fill-guard-mode
-  :feature aggressive-fill-paragraph
-  :activate-hook #'cmdr-fill--suppress-in-aggressive-fill)
+;; The `fill' spec (afp honoring `orgx-fill-suppressed-p') moved into
+;; `orgx-fill-guard-mode' (orgx), which owns that integration.
 
 (provide 'cmdr-ecosystem)
 ;;; cmdr-ecosystem.el ends here

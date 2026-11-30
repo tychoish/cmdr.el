@@ -266,29 +266,16 @@
                                 :description "send file via Taildrop"
                                 :transient-key "nf")))
 
-(cmdr-register-spec
-  :name mail
-  :probe "mu4e"
-  :autoloads "mu4e-autoloads"
-  :prefixes (("C-c m" . "mail"))
-  :bindings (("C-c m m" . mu4e)
-             ("C-c m d" . mu4e-search-maildir)
-             ("C-c m b" . mu4e-search-bookmark)
-             ("C-c m c" . mu4e-compose-new))
-  :commands ((cmdr-spec-command :category mu4e
-                                :command mu4e-compose-mail
-                                :description "compose new email"
-                                :transient-key "mc")
-             (cmdr-spec-command :category mu4e
-                                :command mu4e
-                                :description "open mu4e dashboard"
-                                :transient-key "mm")))
+;; The raw mu4e bindings that used to live in a separate `mail' spec moved
+;; into mailx's own `mailx-command-map' (see the `mail' spec in
+;; cmdr-ecosystem.el, which now owns the whole C-c m prefix).
 
 (cmdr-register-spec
   :name org
   :probe orgx-capture
-  :settings ((popper-reference-buffers . (orgx-capture-shell-mode)))
-  :bindings (("M-o" . orgx-capture-shell-toggle))
+  ;; The M-o binding and the popper-reference-buffers entry moved into
+  ;; orgx (orgx-global-mode-map and orgx-global-managed-settings); cmdr
+  ;; keeps only the command registry wiring.
   :commands ((cmdr-spec-command :row 2
                                 :category org-mode
                                 :command orgx-capture
@@ -453,14 +440,9 @@
   :prefixes (("C-c t" . "core"))
   :bindings (("C-c t s" . daemons-dash)))
 
-(cmdr-register-spec
-  :name eglox
-  :probe eglox-describe-symbol-dwim
-  :prefixes (("C-c h" . "docs")
-             ("C-x C-b" . "buffer-control"))
-  :bindings (("C-c h s" . eglox-describe-symbol-dwim)
-             ("C-x C-b s" . projectile-save-project-buffers-picker)
-             ("M-." . xref-find-definitions)))
+;; The former `eglox' spec moved into eglox: its commands bind in
+;; `eglox-global-mode-map' (eglox.el) and `eglox-global-mode' is enabled
+;; from the user's init, so cmdr holds nothing for eglox.
 
 (cmdr-register-spec
   :name tools
