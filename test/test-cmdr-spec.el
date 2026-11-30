@@ -878,14 +878,14 @@
         (delete-file feature-file)))))
 
 (ert-deftest cmdr-spec-test/integrations-register-expected-cycle-groups ()
-  "Integration specs declare cycle groups for magit-dash, denote, and org-agenda."
+  "Integration specs declare cycle groups for dashboards and agent-shell."
   (let ((cmdr-mode-map (make-sparse-keymap))
         (cmdr-command-table nil)
         (cmdr-spec--pending nil)
         (cmdr-cycle-groups nil)
         (cmdr-cycle--buffers nil)
         (cmdr-cycle--group nil))
-    (dolist (spec-name '(denote denote-sequence magit-dash org-agenda))
+    (dolist (spec-name '(denote denote-sequence magit-dash org-agenda agent-shell))
       (cmdr-spec-install spec-name))
     (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'denote-dash))
                    '(denote-dash-mode)))
@@ -895,7 +895,10 @@
                    '(magit-dash-mode magit-dash-actionable-mode
                      magit-dash-pr-dashboard-mode magit-dash-stack-mode)))
     (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'org-agenda))
-                   '(org-agenda-mode)))))
+                   '(org-agenda-mode)))
+    (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'agent-shell))
+                   '(agent-shell-mode agent-shell-viewport-view-mode
+                     agent-shell-viewport-edit-mode)))))
 
 (provide 'test-cmdr-spec)
 ;;; test-cmdr-spec.el ends here

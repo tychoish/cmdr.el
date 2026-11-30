@@ -34,6 +34,43 @@
 (declare-function denote-dash-global-mode "denote-dash")
 (declare-function magit-dash-global-mode "magit-dash-global")
 
+(declare-function agent-shell-buffers "agent-shell")
+(declare-function agent-shell-last-activity-time "agent-shell")
+(declare-function agent-shell-viewport--buffer "agent-shell-viewport")
+(declare-function agent-shell-viewport--shell-buffer "agent-shell-viewport")
+(defvar agent-shell-prefer-viewport-interaction)
+
+(defun cmdr--agent-shell-current-buffer ()
+  "Return the shell buffer for the current agent-shell or viewport buffer."
+  (if (derived-mode-p 'agent-shell-mode)
+      (current-buffer)
+    (agent-shell-viewport--shell-buffer)))
+
+(defun cmdr--agent-shell-display-buffer (shell-buffer)
+  "Display SHELL-BUFFER, respecting the agent-shell viewport preference."
+  (switch-to-buffer
+   (or (when agent-shell-prefer-viewport-interaction
+         (agent-shell-viewport--buffer :shell-buffer shell-buffer :existing-only t))
+       shell-buffer)))
+
+(defun cmdr--agent-shell-displayed-p (shell-buffer &optional frame)
+  "Return non-nil if SHELL-BUFFER or its viewport is shown elsewhere on FRAME."
+  (let ((viewport (when (fboundp 'agent-shell-viewport--buffer)
+                    (condition-case nil
+                        (agent-shell-viewport--buffer
+                         :shell-buffer shell-buffer :existing-only t)
+                      (error nil)))))
+    (cmdr-cycle-buffer-displayed-elsewhere-p
+     shell-buffer
+     (lambda (window-buffer)
+       (or (and viewport (eq window-buffer viewport))
+           (with-current-buffer window-buffer
+             (and (derived-mode-p 'agent-shell-viewport-view-mode
+                                  'agent-shell-viewport-edit-mode)
+                  (fboundp 'agent-shell-viewport--shell-buffer)
+                  (eq (agent-shell-viewport--shell-buffer) shell-buffer)))))
+     frame)))
+
 (cmdr-register-spec
   :name denote
   :probe denote-dash
@@ -126,6 +163,25 @@
 (cmdr-register-spec
   :name agent-shell
   :probe agent-shell
+  :cycle-groups ((:name agent-shell
+                  :label "agent-shell"
+                  :modes (agent-shell-mode agent-shell-viewport-view-mode
+                          agent-shell-viewport-edit-mode)
+                  :buffers agent-shell-buffers
+                  :sort (lambda (left right)
+                          (let ((left-time (agent-shell-last-activity-time
+                                            :shell-buffer left))
+                                (right-time (agent-shell-last-activity-time
+                                             :shell-buffer right)))
+                            (and left-time
+                                 (or (not right-time)
+                                     (time-less-p left-time right-time)))))
+                  :current cmdr--agent-shell-current-buffer
+                  :display cmdr--agent-shell-display-buffer
+                  :displayed-p cmdr--agent-shell-displayed-p
+                  :keymaps ((agent-shell agent-shell-mode-map)
+                            (agent-shell-viewport agent-shell-viewport-view-mode-map)
+                            (agent-shell-viewport agent-shell-viewport-edit-mode-map))))
   :settings ((popper-reference-buffers . (agent-shell-queue-item-view-mode
                                           agent-shell-quota-mode)))
   :prefixes (("C-c r" . "robot")
