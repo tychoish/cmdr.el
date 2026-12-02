@@ -149,7 +149,7 @@
   (let ((spec (cmdr-spec-get 'aggressive-fill))
         (afp-fill-comments-only-mode-list '(emacs-lisp-mode sh-mode)))
     (should spec)
-    (should (equal (cmdr-spec-probe spec) "aggressive-fill-paragraph"))
+    (should (eq (cmdr-spec-probe spec) 'aggressive-fill-paragraph-mode))
     (cmdr-spec--apply-settings (cmdr-spec-settings spec))
     (should (equal afp-fill-comments-only-mode-list '(prog-mode)))))
 

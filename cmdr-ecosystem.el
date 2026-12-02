@@ -77,7 +77,7 @@
              ("C-x d m" . docker-contexts)
              ("C-x d p" . docker-compose)
              ("C-x d x" . execute-extended-docker-command))
-  :transient-suffixes ((docker (-1 0) ("m" "emacs docker commands" execute-extended-docker-command))))
+  :transient-suffixes ((docker docker (-1 0) ("m" "emacs docker commands" execute-extended-docker-command))))
 
 (cmdr-register-spec
   :name shell
@@ -310,7 +310,7 @@
 (cmdr-register-spec
   :name aggressive-fill
   :doc "Only fill comments in programming modes."
-  :probe "aggressive-fill-paragraph"
+  :probe aggressive-fill-paragraph-mode
   :settings ((afp-fill-comments-only-mode-list prog-mode)))
 
 ;; The `fill' spec (afp honoring `orgx-fill-suppressed-p') moved into

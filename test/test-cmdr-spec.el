@@ -901,5 +901,38 @@
                    '(agent-shell-mode agent-shell-viewport-view-mode
                      agent-shell-viewport-edit-mode)))))
 
+(ert-deftest cmdr-spec-test/resolve-feature-uses-symbol-file-without-locate-library ()
+  "Already-loaded function probes resolve via `symbol-file' without `locate-library'."
+  (cmdr-spec-test--with-table
+    (let ((locate-calls 0))
+      (cl-letf (((symbol-function 'locate-library)
+                 (lambda (&rest _) (cl-incf locate-calls) nil))
+                ((symbol-function 'symbol-file)
+                 (lambda (sym &optional _type)
+                   (when (eq sym 'cmdr-spec-test--loaded-probe)
+                     "/tmp/other-lib.elc")))
+                ((symbol-function 'cmdr-spec-test--loaded-probe) #'ignore))
+        (cmdr-register-spec :name loaded-spec :probe cmdr-spec-test--loaded-probe)
+        (should (eq (cmdr-spec--resolve-feature (cmdr-spec-get 'loaded-spec))
+                    'loaded-spec))
+        (should (= locate-calls 0))))))
+
+(ert-deftest cmdr-spec-test/inert-spec-skips-queue-and-after-load ()
+  "Inert specs without feature work do not queue on `after-load-functions'."
+  (cmdr-spec-test--with-table
+    (let ((after-load-functions nil)
+          (locate-calls 0))
+      (cl-letf (((symbol-function 'locate-library)
+                 (lambda (&rest _) (cl-incf locate-calls) nil))
+                ((symbol-function 'cmdr-spec-test--inert-probe) #'ignore))
+        (cmdr-register-spec
+          :name inert-bindings
+          :probe cmdr-spec-test--inert-probe
+          :bindings (("C-c t z" . cmdr-spec-test--inert-probe)))
+        (cmdr-spec-discover)
+        (should (= locate-calls 0))
+        (should (map-empty-p cmdr-spec--pending-by-feature))
+        (should-not (memq #'cmdr-spec--after-load after-load-functions))))))
+
 (provide 'test-cmdr-spec)
 ;;; test-cmdr-spec.el ends here

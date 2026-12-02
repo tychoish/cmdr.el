@@ -316,8 +316,7 @@ FEATURE is loaded."
   "Warn about and record the failure ERR of WHAT for SPEC."
   (let ((message (format "%s failed: %s" what (error-message-string err))))
     (display-warning 'cmdr (format "spec %s: %s" (cmdr-spec-name spec) message))
-    (setq cmdr-spec-skipped
-          (append cmdr-spec-skipped (list (cons (cmdr-spec-name spec) message))))))
+    (push (cons (cmdr-spec-name spec) message) cmdr-spec-skipped)))
 
 (defun cmdr-spec-flush-commands ()
   "Register the commands of every pending spec with `cmdr'.
@@ -485,6 +484,11 @@ Other variables are set via `set-default'."
                      (symbol-name probe))
               probe
             name))
+         ((when-let* (((fboundp probe))
+                      (file (symbol-file probe 'defun)))
+            (if (equal (file-name-base file) (symbol-name probe))
+                probe
+              name)))
          ((locate-library (symbol-name probe)) probe)
          (t name)))))
 
@@ -604,14 +608,19 @@ Installing again is idempotent."
       (cmdr-spec--apply-settings (cmdr-spec-settings spec)))
     (seq-do #'cmdr-spec--install-cycle-group (cmdr-spec--cycle-groups spec))
     (run-hooks (cmdr-spec--install-hook-name (cmdr-spec-name spec)))
-    (let ((feature (if (map-elt cmdr-spec--activated name)
-                       'none
-                     (cmdr-spec--resolve-feature spec))))
-      (when (and (or (cmdr-spec-feature spec)
-                     (cmdr-spec-probe spec)
-                     (symbol-value (cmdr-spec--activate-hook-name name)))
-                 (not (map-elt cmdr-spec--activated name))
-                 (not (eq feature 'none)) (not (featurep feature)))
+    (let* ((needs-feature-p
+            (and (not (map-elt cmdr-spec--activated name))
+                 (or (cmdr-spec-feature spec)
+                     (symbol-value (cmdr-spec--activate-hook-name name))
+                     (cmdr-spec-keymap-bindings spec)
+                     (cmdr-spec-transient-suffixes spec)
+                     (cmdr-spec--cycle-groups spec))))
+           (feature (if needs-feature-p
+                        (cmdr-spec--resolve-feature spec)
+                      'none)))
+      (when (and needs-feature-p
+                 (not (eq feature 'none))
+                 (not (featurep feature)))
         (cmdr-spec--queue-feature feature name))
       (cmdr-spec--activate-spec name nil feature))
     (map-put! cmdr-spec--installed name t)
@@ -626,13 +635,12 @@ Safe to call again, for instance after installing a package."
   (setq cmdr-spec-skipped nil)
   (seq-do (lambda (spec)
             (if-let* ((reason (cmdr-spec--skip-reason spec)))
-                (setq cmdr-spec-skipped
-                      (append cmdr-spec-skipped (list (cons (cmdr-spec-name spec) reason))))
+                (push (cons (cmdr-spec-name spec) reason) cmdr-spec-skipped)
               (condition-case err
                   (cmdr-spec-install (cmdr-spec-name spec))
                 (error (cmdr-spec--record-failure spec "install" err)))))
           cmdr-spec-table)
-  cmdr-spec-skipped)
+  (setq cmdr-spec-skipped (nreverse cmdr-spec-skipped)))
 
 (defun cmdr-spec--key-key (key)
   "Return the normalized description of key sequence string KEY."

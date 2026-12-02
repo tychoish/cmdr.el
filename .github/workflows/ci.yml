@@ -29,6 +29,7 @@ jobs:
       - name: Lint Source Code
         uses: tychoish/elisp-ci/lint@main
         with:
+          elpaish: true
           dependencies: "transient annotated-completing-read which-key"
           linters: "byte-compile checkdoc package-lint relint"
           required-linters: "byte-compile checkdoc"
@@ -36,11 +37,13 @@ jobs:
       - name: Run ERT Tests
         uses: tychoish/elisp-ci@main
         with:
+          elpaish: true
           dependencies: "transient annotated-completing-read which-key"
 
       - name: Measure Code Coverage
         uses: tychoish/elisp-ci/coverage@main
         with:
+          elpaish: true
           dependencies: "transient annotated-completing-read which-key"
           report-format: "lcov"
           output-file: "coverage/lcov.info"

@@ -129,7 +129,7 @@
              ("C-x g o" . magit-dash-open-repo)
              ("C-x g g" . magit-dash-gh-menu)
              ("C-x g w" . magit-dash-worktree-dispatch))
-  :transient-suffixes ((magit-gh (-1) ["magit-dash" ("g" "magit-dash: prune/CI logs/PR comments/gh auth" magit-dash-gh-menu)]))
+  :transient-suffixes ((magit-gh magit-gh (-1) ["magit-dash" ("g" "magit-dash: prune/CI logs/PR comments/gh auth" magit-dash-gh-menu)]))
   :commands ((cmdr-spec-command :category magit-dash
                                 :command magit-dash-open
                                 :description "repo dashboard"
@@ -316,7 +316,7 @@
              ("C-c r c p" . mcpkit-show-endpoint)
              ("C-c r c t" . mcpkit-stats-view-logs)
              ("C-c r c x" . execute-extended-mcpkit-command))
-  :transient-suffixes ((mcpkit-menu (-1 -1 0) ("x" "extended mcpkit commands" execute-extended-mcpkit-command))))
+  :transient-suffixes ((mcpkit-menu mcpkit-menu (-1 -1 0) ("x" "extended mcpkit commands" execute-extended-mcpkit-command))))
 
 (cmdr-register-spec
   :name logx
@@ -365,7 +365,7 @@
   :name elpaish
   :probe elpaish-install-upgrade-packages
   :settings ((popper-reference-buffers . (elpaish-build-mode elpaish-check-mode elpaish-status-mode)))
-  :transient-suffixes ((elpaish-menu (-1 -1 0) ("x" "extended elpaish commands" execute-extended-elpaish-command)))
+  :transient-suffixes ((elpaish-menu elpaish-menu (-1 -1 0) ("x" "extended elpaish commands" execute-extended-elpaish-command)))
   :commands ((cmdr-spec-command :row 2
                                 :category elpaish
                                 :command elpaish-install-upgrade-packages
@@ -424,7 +424,7 @@
              ("C-c r o t l" . ollama-tailnet-models)
              ("C-c r o t f" . ollama-tailnet-search-model)
              ("C-c r o t x" . execute-extended-ollama-tailnet-command))
-  :transient-suffixes ((ollama-transient-menu (-1 0) ("x" "emacs ollama commands" execute-extended-ollama-command))))
+  :transient-suffixes ((ollama-transient ollama-transient-menu (-1 0) ("x" "emacs ollama commands" execute-extended-ollama-command))))
 
 (cmdr-register-spec
   :name hud-modeline
