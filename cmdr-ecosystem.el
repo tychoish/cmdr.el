@@ -143,6 +143,7 @@
                                           elpaish-install-progress-mode
                                           agent-shell-queue-item-view-mode
                                           agent-shell-quota-mode
+                                          stax-dashboard-mode
                                           ert-results-mode
                                           help-mode
                                           message-mode
