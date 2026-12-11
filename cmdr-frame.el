@@ -18,6 +18,14 @@
 (require 'seq)
 (require 'cmdr-ops)
 
+(declare-function modus-themes-get-current-theme "modus-themes" ())
+(declare-function modus-themes-get-color-value "modus-themes"
+                  (color &optional with-overrides theme))
+
+(defvar use-system-tooltips)
+(defvar x-gtk-use-system-tooltips)
+(defvar modus-themes-after-load-theme-hook)
+
 (defgroup cmdr-frame nil
   "Frame and display configuration for cmdr."
   :group 'convenience)
@@ -46,6 +54,17 @@
   "When non-nil, configure `display-buffer-alist' to reuse read-only file windows."
   :type 'boolean
   :group 'cmdr-frame)
+
+(defcustom cmdr-frame-high-contrast-tooltips t
+  "When non-nil, apply high-contrast tooltip styling and disable system ones."
+  :type 'boolean
+  :group 'cmdr-frame)
+
+(defvar cmdr-frame--saved-tooltip-override nil
+  "Cons (t . SPEC) holding saved `tooltip' `face-override-spec', or nil.")
+
+(defvar cmdr-frame--saved-system-tooltips nil
+  "Alist of (VAR . VALUE) saved before disabling system tooltips.")
 
 ;;; Buffer home frame and frame buffer predicate
 
@@ -107,6 +126,65 @@
 
 ;;; Frame setup and theme hooks
 
+(defun cmdr-frame--disable-system-tooltips ()
+  "Disable toolkit system tooltips, saving prior values once."
+  (unless cmdr-frame--saved-system-tooltips
+    (let (saved)
+      (dolist (var (seq-uniq (mapcar #'indirect-variable
+                                     '(use-system-tooltips
+                                       x-gtk-use-system-tooltips))))
+        (when (boundp var)
+          (push (cons var (symbol-value var)) saved)
+          (set var nil)))
+      (setq cmdr-frame--saved-system-tooltips (nreverse saved)))))
+
+(defun cmdr-frame--restore-system-tooltips ()
+  "Restore toolkit system tooltip settings saved when mode was enabled."
+  (dolist (entry cmdr-frame--saved-system-tooltips)
+    (when (boundp (car entry))
+      (set (car entry) (cdr entry))))
+  (setq cmdr-frame--saved-system-tooltips nil))
+
+(defun cmdr-frame--apply-tooltip-face (&rest _)
+  "Style the `tooltip' face for high contrast against the active theme."
+  (unless cmdr-frame--saved-tooltip-override
+    (setq cmdr-frame--saved-tooltip-override
+          (cons t (get 'tooltip 'face-override-spec))))
+  (let* ((theme (and (featurep 'modus-themes)
+                     (fboundp 'modus-themes-get-current-theme)
+                     (modus-themes-get-current-theme)))
+         (dark-p (eq (or (and theme
+                              (plist-get (get theme 'theme-properties)
+                                         :background-mode))
+                         (frame-parameter nil 'background-mode))
+                     'dark))
+         (modus-colors (and theme
+                            (fboundp 'modus-themes-get-color-value)
+                            (seq-map (lambda (key)
+                                       (let ((val (modus-themes-get-color-value
+                                                   key t theme)))
+                                         (and (stringp val) val)))
+                                     '(bg-main fg-dim))))
+         (bg (if dark-p "#f2f2f2" "#1e1e1e"))
+         (fg (or (nth 0 modus-colors)
+                 (if dark-p "#000000" "#ffffff")))
+         (border (or (nth 1 modus-colors)
+                     (if dark-p "#989898" "#595959"))))
+    (face-spec-set
+     'tooltip
+     `((t :background ,bg
+          :foreground ,fg
+          :box (:line-width 1 :color ,border))))))
+
+(defun cmdr-frame--restore-tooltip-face ()
+  "Restore the `tooltip' `face-override-spec' saved before mode enable."
+  (when cmdr-frame--saved-tooltip-override
+    (put 'tooltip 'face-override-spec (cdr cmdr-frame--saved-tooltip-override))
+    (face-spec-recalc 'tooltip nil)
+    (dolist (frame (frame-list))
+      (face-spec-recalc 'tooltip frame))
+    (setq cmdr-frame--saved-tooltip-override nil)))
+
 (defun cmdr-frame--setup-frame (frame)
   "Apply frame settings to FRAME."
   (when (and cmdr-frame-opacity (display-graphic-p frame))
@@ -116,16 +194,20 @@
   (when cmdr-frame-tty-transparent
     (frame-unset-background-for-tty frame))
   (when cmdr-frame-buffer-predicate
-    (cmdr-frame-install-buffer-predicate frame)))
+    (cmdr-frame-install-buffer-predicate frame))
+  (when cmdr-frame-high-contrast-tooltips
+    (cmdr-frame--apply-tooltip-face)))
 
 (defun cmdr-frame--reapply-after-theme (&rest _theme)
-  "Re-apply frame display and opacity settings after a theme is loaded."
+  "Re-apply frame display, opacity, and tooltip styling after a theme loads."
   (when cmdr-frame-tty-transparent
     (seq-do #'frame-unset-background-for-tty (frame-list)))
   (when cmdr-frame-opacity
     (dolist (f (frame-list))
       (when (display-graphic-p f)
-        (ensure-frame-opacity cmdr-frame-opacity f)))))
+        (ensure-frame-opacity cmdr-frame-opacity f))))
+  (when cmdr-frame-high-contrast-tooltips
+    (cmdr-frame--apply-tooltip-face)))
 
 
 ;;;###autoload
@@ -139,11 +221,21 @@
           (ensure-frame-opacity cmdr-frame-opacity))
         (when cmdr-frame-reuse-readonly-windows
           (add-to-list 'display-buffer-alist cmdr-frame-readonly-display-buffer-entry))
+        (when cmdr-frame-high-contrast-tooltips
+          (cmdr-frame--disable-system-tooltips)
+          (cmdr-frame--apply-tooltip-face))
         (add-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
         (add-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
+        (add-hook 'modus-themes-after-load-theme-hook
+                  #'cmdr-frame--reapply-after-theme)
         (seq-do #'cmdr-frame--setup-frame (frame-list)))
     (remove-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
+    (when (boundp 'modus-themes-after-load-theme-hook)
+      (remove-hook 'modus-themes-after-load-theme-hook
+                   #'cmdr-frame--reapply-after-theme))
+    (cmdr-frame--restore-tooltip-face)
+    (cmdr-frame--restore-system-tooltips)
     (setq display-buffer-alist
           (delete cmdr-frame-readonly-display-buffer-entry display-buffer-alist))))
 
