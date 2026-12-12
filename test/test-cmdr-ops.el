@@ -21,7 +21,8 @@
 (defvar text-scale-mode-amount)
 
 (defconst cmdr-ops-test--commands
-  '(save-all-buffers kill-buffers-in-directory buffers-matching-path
+  '(set-up-ssh-agent cmdr-enable-modes
+    save-all-buffers kill-buffers-in-directory buffers-matching-path
     buffers-matching-mode kill-eldoc-and-help-buffers move-text-up
     move-text-down toggle-word-wrap turn-on-soft-wrap turn-off-soft-wrap
     turn-on-hard-wrap turn-off-hard-wrap unfill-region uniquify-region-lines

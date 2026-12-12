@@ -19,6 +19,38 @@
 (require 'cmdr-spec)
 (require 'cmdr-macros)
 
+(autoload 'cmdr-enable-modes "cmdr-ops")
+
+(defun cmdr-agent-shell-setup ()
+  "Enable available Agent Shell buffer integrations explicitly."
+  (require 'ansi-color)
+  (ansi-color-for-comint-mode-on)
+  (cmdr-enable-modes 'agent-shell-quota-mode-line-mode
+                     'agent-shell-queue-ask-steering-mode
+                     'agent-shell-notifications-mode
+                     'agent-shell-queue-overload-mode))
+
+(defun cmdr-agent-shell-queue-setup ()
+  "Enable the available global Agent Shell queue integration."
+  (cmdr-enable-modes 'agent-shell-queue-global-mode))
+
+(defun cmdr-denote-setup ()
+  "Enable available Denote buffer and navigation integrations."
+  (cmdr-enable-modes 'denote-tree-mode 'consult-notes-denote-mode
+                     'denote-rename-buffer-mode))
+
+(cmdr-register-spec
+  :name agent-shell-notifications
+  :probe (agent-shell-notifications-viewport-edit-mode
+          agent-shell-notifications-viewport-view-mode)
+  :hooks ((agent-shell-viewport-edit-mode-hook . agent-shell-notifications-viewport-edit-mode)
+          (agent-shell-viewport-view-mode-hook . agent-shell-notifications-viewport-view-mode)))
+
+(cmdr-register-spec
+  :name magit-dash-prefetch
+  :probe magit-dash-prune-lazy-prefetch
+  :hooks ((magit-status-mode-hook . magit-dash-prune-lazy-prefetch)))
+
 
 (make-read-extended-command-for-prefix "denote")
 (make-read-extended-command-for-prefix "elpaish")
@@ -76,7 +108,7 @@
   :probe denote-dash
   :feature denote-dash
   :deferred-keymaps (("C-c d" denote-dash denote-dash-global-map "denote"))
-  :activate-hook #'denote-dash-global-mode
+  :activate-hook (denote-dash-global-mode cmdr-denote-setup)
   :keymap-bindings ((denote-dash denote-dash-global-map
                      ("x" . (cons "denote-commands" 'execute-extended-denote-command)))
                     (denote-dash denote-dash-org-map
@@ -163,6 +195,8 @@
 (cmdr-register-spec
   :name agent-shell
   :probe agent-shell
+  :hooks ((agent-shell-mode-hook . cmdr-agent-shell-setup))
+  :activate-hook #'cmdr-agent-shell-queue-setup
   :cycle-groups ((:name agent-shell
                   :label "agent-shell"
                   :modes (agent-shell-mode agent-shell-viewport-view-mode

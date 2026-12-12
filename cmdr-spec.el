@@ -54,7 +54,7 @@ These contain only `cmdr-register-spec' forms and require nothing else."
 
 (cl-defstruct (cmdr-spec (:copier nil))
   "One feature's prefixes, bindings and registry commands."
-  name doc probe autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings transient-suffixes settings feature install-hook activate-hook cycle-groups)
+  name doc probe autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings transient-suffixes settings feature install-hook activate-hook cycle-groups hooks)
 
 (cl-defstruct (cmdr-spec-command (:copier nil))
   "A registry command carried by a spec until `cmdr' loads.
@@ -94,6 +94,10 @@ Mirrors the arguments of `cmdr-register-command'."
 
 (defvar cmdr-spec--pending-resources (make-hash-table :test #'eq)
   "Map spec names to resources or activation retries awaiting a later load.")
+
+(defvar cmdr-spec--owned-hooks nil
+  "Alist mapping (HOOK . FUNCTION) pairs to their owning spec names.
+Functions already present before installation are never owned by cmdr.")
 
 (cl-defmacro cmdr-spec-command (&key category command description transient-key display-name row if ifapt exclude-from-transient)
   "Construct a `cmdr-spec-command'; symbol arguments are quoted data.
@@ -169,7 +173,7 @@ function symbols or lambda forms."
   (dolist (fn activate-functions)
     (add-hook (cmdr-spec--activate-hook-name name) fn)))
 
-(cl-defmacro cmdr-register-spec (&key name doc probe feature autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings cycle-groups transient-suffixes settings install-hook activate-hook)
+(cl-defmacro cmdr-register-spec (&key name doc probe feature autoloads opt-in prefixes bindings deferred-keymaps commands keymap-bindings cycle-groups transient-suffixes settings hooks install-hook activate-hook)
   "Register or replace the spec NAME, a required symbol.
 Every argument is quoted data, except COMMANDS, INSTALL-HOOK, and ACTIVATE-HOOK.
 PROBE is a function symbol (must be `fboundp') or library name string
@@ -191,12 +195,22 @@ CYCLE-GROUPS is a list of cycle-group plists passed to
 TRANSIENT-SUFFIXES is a list of (PACKAGE PREFIX LOC SUFFIX) or
 (PREFIX LOC SUFFIX) entries passed to `cmdr-transient-insert-suffix-once'.
 SETTINGS is an alist of (SYMBOL . VALUE) settings applied upon installation.
+HOOKS is an alist of (HOOK . FUNCTION-OR-FUNCTIONS), using named functions.
+Hooks install before activation; replacement removes hooks owned by the spec.
 INSTALL-HOOK is a named function or list of named functions run when the
 spec is installed.  ACTIVATE-HOOK has the same form and runs when
 FEATURE is loaded."
   (declare (indent 0))
   (unless (and name (symbolp name))
     (user-error "cmdr-register-spec requires a symbol :name, got %S" name))
+  (seq-do (lambda (entry)
+            (unless (and (consp entry) (symbolp (car entry)) (car entry)
+                         (cdr entry)
+                         (seq-every-p (lambda (function)
+                                        (and function (symbolp function)))
+                                      (ensure-list (cdr entry))))
+              (user-error "Invalid spec hook entry: %S" entry)))
+          hooks)
   (dolist (group cycle-groups)
     (unless (and (listp group) (symbolp (plist-get group :name)) (plist-get group :name))
       (user-error "Cycle group must have a symbol :name, got %S" group))
@@ -228,6 +242,7 @@ FEATURE is loaded."
                                 :cycle-groups ',cycle-groups
                                 :transient-suffixes ',transient-suffixes
                                 :settings ',settings
+                                :hooks ',hooks
                                 :install-hook inst-funcs
                                 :activate-hook act-funcs)))
      (cmdr-spec--put spec)
@@ -240,6 +255,7 @@ FEATURE is loaded."
 
 (defun cmdr-spec--put (spec)
   "Add SPEC to `cmdr-spec-table', replacing a same-named spec in place."
+  (cmdr-spec-remove-hooks (cmdr-spec-name spec))
   (let ((old (seq-find (lambda (s) (eq (cmdr-spec-name s) (cmdr-spec-name spec))) cmdr-spec-table)))
     (when old
       (let ((inst-hook (cmdr-spec--install-hook-name (cmdr-spec-name old)))
@@ -271,6 +287,39 @@ FEATURE is loaded."
                      cmdr-spec-table)
           (append cmdr-spec-table (list spec))))
   spec)
+
+;;;###autoload
+(defun cmdr-spec-remove-hooks (&optional name)
+  "Remove hooks owned by spec NAME, or all specs when NAME is nil.
+Preserve pre-existing functions and functions still owned by another spec.
+Installing or discovering specs again reinstalls their hooks."
+  (seq-do (lambda (entry)
+            (let ((owners (and name (remq name (cdr entry)))))
+              (if owners
+                  (setcdr entry owners)
+                (remove-hook (caar entry) (cdar entry))
+                (setq cmdr-spec--owned-hooks
+                      (delq entry cmdr-spec--owned-hooks)))))
+          (copy-sequence cmdr-spec--owned-hooks)))
+
+(defun cmdr-spec--install-hooks (spec)
+  "Install SPEC's hooks, retaining ownership of newly added functions."
+  (seq-do
+   (lambda (entry)
+     (seq-do
+      (lambda (function)
+        (let* ((pair (cons (car entry) function))
+               (owned (assoc pair cmdr-spec--owned-hooks)))
+          (cond
+           (owned
+            (setcdr owned (cons (cmdr-spec-name spec)
+                                (remq (cmdr-spec-name spec) (cdr owned)))))
+           ((not (and (boundp (car entry))
+                      (memq function (symbol-value (car entry)))))
+            (push (list pair (cmdr-spec-name spec)) cmdr-spec--owned-hooks)))
+          (add-hook (car entry) function)))
+      (ensure-list (cdr entry))))
+   (cmdr-spec-hooks spec)))
 
 (defun cmdr-spec--normalize-command (cmd)
   "Normalize CMD for `cmdr-keys-set'."
@@ -607,6 +656,7 @@ Installing again is idempotent."
     (when (cmdr-spec-settings spec)
       (cmdr-spec--apply-settings (cmdr-spec-settings spec)))
     (seq-do #'cmdr-spec--install-cycle-group (cmdr-spec--cycle-groups spec))
+    (cmdr-spec--install-hooks spec)
     (run-hooks (cmdr-spec--install-hook-name (cmdr-spec-name spec)))
     (let* ((needs-feature-p
             (and (not (map-elt cmdr-spec--activated name))

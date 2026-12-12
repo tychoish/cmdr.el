@@ -12,7 +12,7 @@
 
 (ert-deftest cmdr-ecosystem-test/install-is-idempotent ()
   (let ((cmdr-mode-map (make-sparse-keymap))
-        (names '(clipboard magit smerge docker shell eat anzu dape projectile popper ediff mail diff-review)))
+        (names '(alert dired-icons sqlite-extras clipboard magit smerge docker shell eat anzu dape projectile popper ediff mail diff-review)))
     (seq-do #'cmdr-spec-install names)
     (let ((snapshot (copy-keymap cmdr-mode-map)))
       (seq-do #'cmdr-spec-install names)
@@ -75,18 +75,18 @@
 (defvar mu4e-view-mode-hook nil)
 (defvar mu4e-compose-mode-hook nil)
 
-(ert-deftest cmdr-ecosystem-test/mail-spec-is-wiring-only ()
-  "The mail spec defers to mailx's own keymaps and registers no activate hook."
+(ert-deftest cmdr-ecosystem-test/mail-spec-activates-owning-package ()
+  "The mail spec defers to Mailx's keymaps and enables its global mode."
   (let ((spec (cmdr-spec-get 'mail)))
     (should spec)
     (should (equal (cmdr-spec-feature spec) 'mailx))
     (should (equal (cmdr-spec-deferred-keymaps spec)
                    '(("C-c m" mailx mailx-command-map "mailx"))))
-    (should-not (cmdr-spec-activate-hook spec))))
+    (should (equal (cmdr-spec-activate-hook spec) '(cmdr-mail-setup)))))
 
 (ert-deftest cmdr-ecosystem-test/mailx-does-not-register-home-frame-hooks ()
   "Mailx owns the lifetime of its home-frame hooks."
-  (should-not (cmdr-spec-activate-hook (cmdr-spec-get 'mail))))
+  (should-not (cmdr-spec-hooks (cmdr-spec-get 'mail))))
 
 (defvar diff-review-file-command-map nil)
 (defvar diff-review-mode-map nil)

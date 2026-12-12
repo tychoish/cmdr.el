@@ -112,6 +112,34 @@ loaded.
   about without stopping discovery.
 - =cmdr-spec-install= :: install one spec by name, ignoring its probe.
 
+Specs may declare =:hooks= as an alist of hook names and named functions:
+
+#+begin_src emacs-lisp
+(cmdr-register-spec
+  :name dired-icons
+  :probe nerd-icons-dired-mode
+  :hooks ((dired-mode-hook . nerd-icons-dired-mode)))
+#+end_src
+
+Hook functions install before the spec's activation hook, including when
+its feature is already loaded.  Repeated installation adds no duplicates.
+Replacing a spec removes its owned hooks; shared functions remain until
+their last owning spec releases them.  Pre-existing user hooks remain.
+=cmdr-spec-remove-hooks= removes hooks owned by one named spec, or all
+specs when called without a name.  Discovery reinstalls applicable hooks.
+
+Eat and Magit discover an existing SSH agent on first use.  The
+=set-up-ssh-agent= command preserves a working inherited socket, including
+forwarded agents, then tries =cmdr-ssh-agent-socket-patterns= in order.
+Each =ssh-add -l= probe is bounded by =cmdr-ssh-agent-probe-timeout=;
+an agent with no identities is usable.  Failed discovery leaves the hooks
+installed so later use can retry.  No new agent is started.
+
+The Alert spec selects an available notification backend when Alert
+loads.  Selection checks platform capabilities rather than the current
+frame, so daemon startup does not force a terminal-specific choice.
+Personal theme selection and palette overrides remain in user config.
+
 =cmdr-defaults=, =cmdr-ecosystem= and =cmdr-integrations= only define specs; loading them
 installs nothing.
 

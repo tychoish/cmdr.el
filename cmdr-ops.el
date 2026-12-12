@@ -32,6 +32,83 @@
 (defvar package-user-dir)
 (defvar package-directory-list)
 
+(defgroup cmdr-ssh-agent nil
+  "Discovery of an existing SSH agent."
+  :group 'processes)
+
+(defcustom cmdr-ssh-agent-socket-patterns
+  (list (format "/run/user/%d/ssh-agent.socket" (user-uid))
+        (expand-file-name "ssh-*/agent.*" temporary-file-directory))
+  "Socket filename patterns tried in order after the inherited SSH socket.
+Matches within each pattern are tried in ascending filename order."
+  :type '(repeat string)
+  :group 'cmdr-ssh-agent)
+
+(defcustom cmdr-ssh-agent-probe-timeout 0.5
+  "Maximum seconds to wait for each SSH agent probe."
+  :type 'number
+  :group 'cmdr-ssh-agent)
+
+;;;###autoload
+(defun cmdr-enable-modes (&rest modes)
+  "Enable each available mode in MODES explicitly, reporting missing modes."
+  (seq-do (lambda (mode)
+            (if (fboundp mode)
+                (funcall mode 1)
+              (message "cmdr: skipped unavailable mode %s" mode)))
+          modes))
+
+(defun cmdr--ssh-agent-usable-p (socket)
+  "Return non-nil when SOCKET answers an ssh-add agent query.
+An agent with no identities is usable.  Discard output and bound probe time."
+  (when-let* ((socket (and (stringp socket) (not (string-empty-p socket)) socket))
+              (attributes (condition-case nil
+                              (file-attributes (file-truename socket))
+                            (file-error nil)))
+              (modes (file-attribute-modes attributes))
+              (socket-p (eq (aref modes 0) ?s))
+              (program (executable-find "ssh-add")))
+    (let ((process-environment (copy-sequence process-environment))
+          (deadline (+ (float-time) cmdr-ssh-agent-probe-timeout))
+          process)
+      (setenv "SSH_AUTH_SOCK" socket)
+      (unwind-protect
+          (condition-case nil
+              (progn
+                (setq process (make-process :name "cmdr-ssh-agent-probe"
+                                             :command (list program "-l")
+                                             :connection-type 'pipe :buffer nil
+                                             :sentinel #'ignore :noquery t))
+                (while (and (process-live-p process) (< (float-time) deadline))
+                  (accept-process-output process
+                                         (max 0.001 (min 0.05 (- deadline (float-time))))))
+                (and (eq (process-status process) 'exit)
+                     (memq (process-exit-status process) '(0 1))))
+            (file-error nil))
+        (when (and process (process-live-p process))
+          (delete-process process))))))
+
+;;;###autoload
+(defun set-up-ssh-agent ()
+  "Use a reachable SSH agent and return its socket, or nil if none responds.
+Preserve a usable inherited SSH_AUTH_SOCK, including forwarded agents.
+Otherwise try `cmdr-ssh-agent-socket-patterns' without starting a new agent."
+  (interactive)
+  (let* ((inherited (getenv "SSH_AUTH_SOCK"))
+         (socket
+          (if (cmdr--ssh-agent-usable-p inherited)
+              inherited
+            (thread-last cmdr-ssh-agent-socket-patterns
+              (seq-mapcat (lambda (pattern)
+                            (sort (file-expand-wildcards pattern t) #'string-lessp)))
+              (seq-uniq)
+              (seq-find #'cmdr--ssh-agent-usable-p)))))
+    (when socket
+      (setenv "SSH_AUTH_SOCK" socket))
+    (when (called-interactively-p 'interactive)
+      (message (if socket "SSH agent: %s" "No usable SSH agent found") socket))
+    socket))
+
 ;;; Popups
 
 (defun popup-buffers ()

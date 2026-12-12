@@ -20,6 +20,7 @@
   `(let ((cmdr-spec-table nil)
          (cmdr-spec-skipped nil)
          (cmdr-spec--pending nil)
+         (cmdr-spec--owned-hooks nil)
          (cmdr-spec-libraries nil)
          (cmdr-disabled-specs nil)
          (cmdr-opt-in-specs nil)

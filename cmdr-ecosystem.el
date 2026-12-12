@@ -16,6 +16,76 @@
 (require 'cmdr-spec)
 (require 'cmdr-macros)
 
+(autoload 'set-up-ssh-agent "cmdr-ops" nil t)
+(autoload 'cmdr-enable-modes "cmdr-ops")
+(declare-function magit-insert-worktrees "magit-worktree")
+(declare-function magit-insert-modules "magit-submodule")
+(declare-function dbus-ping "dbus" (bus service &optional timeout))
+(defvar alert-default-style)
+
+(defun cmdr-ensure-ssh-agent ()
+  "Discover an SSH agent, retiring Eat and Magit hooks only after success."
+  (when (set-up-ssh-agent)
+    (remove-hook 'eat-mode-hook #'cmdr-ensure-ssh-agent)
+    (remove-hook 'magit-mode-hook #'cmdr-ensure-ssh-agent)))
+
+(defun cmdr-magit-status-setup ()
+  "Append worktree and module sections after Magit's defaults are loaded."
+  (add-hook 'magit-status-sections-hook #'magit-insert-worktrees t)
+  (add-hook 'magit-status-sections-hook #'magit-insert-modules t))
+
+(defun cmdr-alert-select-style ()
+  "Return an available notification backend independent of the current frame."
+  (cond
+   ((and (eq system-type 'darwin) (executable-find "terminal-notifier"))
+    'notifier)
+   ((and (eq system-type 'darwin)
+         (or (fboundp 'do-applescript) (executable-find "osascript")))
+    'osx-notifier)
+   ((executable-find "notify-send") 'libnotify)
+   ((and (eq system-type 'gnu/linux)
+         (getenv "DBUS_SESSION_BUS_ADDRESS")
+         (fboundp 'notifications-notify)
+         (fboundp 'dbus-ping)
+         (condition-case nil
+             (dbus-ping :session "org.freedesktop.Notifications" 100)
+           (error nil)))
+    'notifications)
+   (t 'message)))
+
+(defun cmdr-alert-setup ()
+  "Configure Alert to use an available notification backend."
+  (setq alert-default-style (cmdr-alert-select-style)))
+
+(defun cmdr-popper-setup ()
+  "Enable Popper when entering a popup-capable buffer."
+  (cmdr-enable-modes 'popper-mode))
+
+(defun cmdr-popper-echo-setup ()
+  "Enable Popper's echo display when Popper is enabled."
+  (when (bound-and-true-p popper-mode)
+    (cmdr-enable-modes 'popper-echo-mode)))
+
+(defun cmdr-mail-setup ()
+  "Enable Mailx's global integration when its library loads."
+  (cmdr-enable-modes 'mailx-global-mode))
+
+(cmdr-register-spec
+  :name alert
+  :probe "alert"
+  :feature alert
+  :activate-hook #'cmdr-alert-setup)
+
+(cmdr-register-spec
+  :name dired-icons
+  :probe nerd-icons-dired-mode
+  :hooks ((dired-mode-hook . nerd-icons-dired-mode)))
+
+(cmdr-register-spec
+  :name sqlite-extras
+  :probe sqlite-extras-minor-mode
+  :hooks ((sqlite-mode-hook . sqlite-extras-minor-mode)))
+
 (make-read-extended-command-for-prefix "clipboard")
 (make-read-extended-command-for-prefix "magit")
 (make-read-extended-command-for-prefix "docker")
@@ -40,6 +110,8 @@
 (cmdr-register-spec
   :name magit
   :probe magit-status
+  :hooks ((magit-mode-hook . cmdr-ensure-ssh-agent)
+          (magit-status-mode-hook . cmdr-magit-status-setup))
   :prefixes (("C-x g" . "magit"))
   :bindings (("C-x g s" . magit-status)
              ("C-x g f" . magit-branch)
@@ -87,6 +159,7 @@
 (cmdr-register-spec
   :name eat
   :probe eat
+  :hooks ((eat-mode-hook . cmdr-ensure-ssh-agent))
   :prefixes (("C-c s" . "shell")
              ("C-c s e" . "shell-eat"))
   :bindings (("C-c s e e" . eat)
@@ -125,6 +198,9 @@
 (cmdr-register-spec
   :name popper
   :probe popper-mode
+  :hooks ((special-mode-hook . cmdr-popper-setup)
+          (compilation-mode-hook . cmdr-popper-setup)
+          (popper-mode-hook . cmdr-popper-echo-setup))
   :bindings (("C-c '" . popper-toggle)
              ("C-c C-'" . popper-toggle)
              ("C-c \\" . popper-cycle)
@@ -193,11 +269,12 @@
 ;; mailx owns its bindings: `mailx-command-map' (in mailx-keys.el) holds
 ;; the mailx and mu4e commands beneath C-c m, and mailx's minor modes
 ;; carry the compose and headers bindings.  This spec only wires the
-;; prefix, the capture binding, and the registry entries.
+;; prefix, the capture binding, the global mode, and the registry entries.
 (cmdr-register-spec
   :name mail
   :probe mailx-select-account
   :feature mailx
+  :activate-hook #'cmdr-mail-setup
   :deferred-keymaps (("C-c m" mailx mailx-command-map "mailx"))
   :bindings (("C-c o c m" . mailx-capture-task))
   :commands ((cmdr-spec-command :category mu4e
