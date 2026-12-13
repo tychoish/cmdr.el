@@ -213,10 +213,10 @@
                                           orgx-capture-shell-mode
                                           mcpkit-stats-mode
                                           logx-view-mode
+                                          arch-elpa-progress-mode
                                           elpaish-build-mode
                                           elpaish-check-mode
                                           elpaish-status-mode
-                                          elpaish-install-progress-mode
                                           agent-shell-queue-item-view-mode
                                           agent-shell-quota-mode
                                           stax-dashboard-mode

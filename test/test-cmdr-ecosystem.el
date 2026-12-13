@@ -36,6 +36,7 @@
     (should (eq popper-display-control nil))
     (should (member 'help-mode popper-reference-buffers))
     (should (member 'arch-install-mode popper-reference-buffers))
+    (should (member 'arch-elpa-progress-mode popper-reference-buffers))
     (should (member 'agent-shell-queue-item-view-mode popper-reference-buffers))
     (should (member 'stax-dashboard-mode popper-reference-buffers))
     (should (member 'compilation-mode popper-reference-buffers))
