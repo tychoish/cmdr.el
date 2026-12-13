@@ -163,7 +163,7 @@
       (should upgrade)
       (should (eq (cmdr-spec-command-category upgrade) 'arch))
       (should (cmdr-spec-command-exclude-from-transient upgrade))))
-  (should (memq 'arch-elpa-progress-mode
+  (should (memq 'hitl-plan-mode
                 (cdr (assq 'popper-reference-buffers
                            (cmdr-spec-settings (cmdr-spec-get 'arch)))))))
 

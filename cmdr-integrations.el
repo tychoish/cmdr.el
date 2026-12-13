@@ -383,7 +383,7 @@
 (cmdr-register-spec
   :name arch
   :probe arch-list
-  :settings ((popper-reference-buffers . (arch-install-mode arch-elpa-progress-mode)))
+  :settings ((popper-reference-buffers . (arch-install-mode hitl-plan-mode)))
   :commands ((cmdr-spec-command :row 2
                                 :category arch
                                 :command arch-find-package

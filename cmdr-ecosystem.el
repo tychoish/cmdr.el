@@ -213,7 +213,7 @@
                                           orgx-capture-shell-mode
                                           mcpkit-stats-mode
                                           logx-view-mode
-                                          arch-elpa-progress-mode
+                                          hitl-plan-mode
                                           elpaish-build-mode
                                           elpaish-check-mode
                                           elpaish-status-mode
