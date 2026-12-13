@@ -396,6 +396,16 @@
                                 :transient-key "ll")
              (cmdr-spec-command :row 2
                                 :category arch
+                                :command arch-updates
+                                :description "pending system updates"
+                                :transient-key "lu")
+             (cmdr-spec-command :row 2
+                                :category arch
+                                :command arch-maintain-system
+                                :description "maintain system and ELPA"
+                                :transient-key "lm")
+             (cmdr-spec-command :row 2
+                                :category arch
                                 :command arch-elpa-upgrade-packages
                                 :description "upgrade configured packages"
                                 :exclude-from-transient t)))
@@ -469,10 +479,10 @@
              ("C-c t t s" . toggle-hud-modeline-show-buffer-size)))
 
 (cmdr-register-spec
-  :name daemons-dash
-  :probe daemons-dash
+  :name arch-daemons
+  :probe arch-daemons
   :prefixes (("C-c t" . "core"))
-  :bindings (("C-c t s" . daemons-dash)))
+  :bindings (("C-c t s" . arch-daemons)))
 
 ;; The former `eglox' spec moved into eglox: its commands bind in
 ;; `eglox-global-mode-map' (eglox.el) and `eglox-global-mode' is enabled
