@@ -119,9 +119,16 @@ Functions already present before installation are never owned by cmdr.")
                     "-mode"))))
 
 (defun cmdr-spec--watch-command (command name)
-  "Initialize spec NAME when COMMAND is invoked."
-  (when (and (symbolp command) (fboundp command)
-             (not (eq command 'cmdr-spec-refresh)))
+  "Initialize spec NAME when COMMAND is invoked.
+Only autoloaded or dynamically defined commands are advised; C primitives
+and already-loaded commands cannot load a deferred feature."
+  (when-let* (((symbolp command))
+              ((fboundp command))
+              ((not (eq command 'cmdr-spec-refresh)))
+              (fn (symbol-function command))
+              ((not (subrp fn)))
+              ((or (autoloadp fn)
+                   (not (symbol-file command 'defun)))))
     (if-let* ((entry (assq command cmdr-spec--watched-commands)))
         (setcdr entry (cons name (delq name (cdr entry))))
       (unless (advice-member-p #'cmdr-spec-refresh command)
@@ -626,13 +633,17 @@ Other variables are set via `set-default'."
                    (memq #'cmdr-spec-refresh (symbol-value hook)))
         (push hook cmdr-spec--feature-hooks)
         (add-hook hook #'cmdr-spec-refresh)))
-    (let ((spec (cmdr-spec-get name)))
+    (let* ((spec (cmdr-spec-get name))
+           (own-feature-p (eq feature (cmdr-spec--resolve-feature spec)))
+           (commands (if own-feature-p
+                         (append (list feature)
+                                 (ensure-list (cmdr-spec-probe spec))
+                                 (seq-map #'cdr (cmdr-spec-bindings spec))
+                                 (seq-map #'cmdr-spec-command-command
+                                          (cmdr-spec-commands spec)))
+                       (list feature))))
       (seq-do (lambda (command) (cmdr-spec--watch-command command name))
-              (append (list feature)
-                      (ensure-list (cmdr-spec-probe spec))
-                      (seq-map #'cdr (cmdr-spec-bindings spec))
-                      (seq-map #'cmdr-spec-command-command
-                               (cmdr-spec-commands spec)))))))
+              commands))))
 
 (defun cmdr-spec--activate-spec (name &optional force resolved-feature)
   "Apply resources and activate NAME once, or again when FORCE is non-nil.

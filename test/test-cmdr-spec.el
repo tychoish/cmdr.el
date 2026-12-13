@@ -1037,5 +1037,24 @@
         (should (equal (reverse cmdr-spec-test--entry-events)
                        '(activate notification)))))))
 
+(ert-deftest cmdr-spec-test/watch-command-skips-primitives-and-foreign-bindings ()
+  "Queuing a deferred keymap feature skips C primitives and spec bindings."
+  (cmdr-spec-test--with-table
+    (unwind-protect
+        (progn
+          (cmdr-register-spec
+            :name foreign-keymap-spec
+            :bindings (("C-c k d" . delete-region)
+                       ("C-x C-f" . find-file))
+            :keymap-bindings ((cmdr-spec-test-never-loaded
+                               cmdr-spec-test-never-loaded-map
+                               ("a" . ignore))))
+          (cmdr-spec-install 'foreign-keymap-spec)
+          (should-not (advice-member-p #'cmdr-spec-refresh 'delete-region))
+          (should-not (advice-member-p #'cmdr-spec-refresh 'find-file))
+          (should-not (assq 'delete-region cmdr-spec--watched-commands))
+          (should-not (assq 'find-file cmdr-spec--watched-commands)))
+      (cmdr-spec--stop-watching))))
+
 (provide 'test-cmdr-spec)
 ;;; test-cmdr-spec.el ends here
