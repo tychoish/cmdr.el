@@ -356,10 +356,11 @@ Installing or discovering specs again reinstalls their hooks."
     "disabled")
    ((and (cmdr-spec-opt-in spec) (not (memq (cmdr-spec-name spec) cmdr-opt-in-specs)))
     "opt-in")
-   ((cmdr-spec--missing-probe spec)
-    (if (stringp (cmdr-spec--missing-probe spec))
-        (format "library %s not found" (cmdr-spec--missing-probe spec))
-      (format "%s is not defined" (cmdr-spec--missing-probe spec))))))
+   (t
+    (when-let* ((missing (cmdr-spec--missing-probe spec)))
+      (if (stringp missing)
+          (format "library %s not found" missing)
+        (format "%s is not defined" missing))))))
 
 (defun cmdr-spec--record-failure (spec what err)
   "Warn about and record the failure ERR of WHAT for SPEC."
@@ -625,19 +626,24 @@ Use RESOLVED-FEATURE when the caller has already resolved it."
     (map-delete cmdr-spec--loaded-autoloads (cmdr-spec-name spec))
     (cmdr-spec-install (cmdr-spec-name spec))))
 
-;;;###autoload
-(defun cmdr-spec-install (name)
-  "Install the spec called NAME into `cmdr-mode-map', ignoring its probe.
-Installing again is idempotent."
-  (interactive (list (intern (completing-read "Spec: " (seq-map #'cmdr-spec-name cmdr-spec-table) nil t))))
-  (let ((spec (cmdr-spec-get name)))
+(defun cmdr-spec--load-autoloads (spec)
+  "Load available autoload libraries in SPEC once per installation."
+  (let ((name (cmdr-spec-name spec)))
     (seq-do (lambda (library)
               (unless (member library (map-elt cmdr-spec--loaded-autoloads name))
                 (when (locate-library library)
                   (load library nil t)
                   (map-put! cmdr-spec--loaded-autoloads name
                             (cons library (map-elt cmdr-spec--loaded-autoloads name))))))
-            (ensure-list (cmdr-spec-autoloads spec)))
+            (ensure-list (cmdr-spec-autoloads spec)))))
+
+;;;###autoload
+(defun cmdr-spec-install (name)
+  "Install the spec called NAME into `cmdr-mode-map', ignoring its probe.
+Installing again is idempotent."
+  (interactive (list (intern (completing-read "Spec: " (seq-map #'cmdr-spec-name cmdr-spec-table) nil t))))
+  (let ((spec (cmdr-spec-get name)))
+    (cmdr-spec--load-autoloads spec)
     (seq-do (pcase-lambda (`(,key . ,label))
               (cmdr-keys-prefix cmdr-mode-map key label))
             (cmdr-spec-prefixes spec))
@@ -673,13 +679,15 @@ Installing again is idempotent."
                  (not (featurep feature)))
         (cmdr-spec--queue-feature feature name))
       (cmdr-spec--activate-spec name nil feature))
-    (map-put! cmdr-spec--installed name t)
+    (map-put! cmdr-spec--installed name spec)
     spec))
 
 ;;;###autoload
 (defun cmdr-spec-discover ()
   "Install every applicable spec and record the rest in `cmdr-spec-skipped'.
-Safe to call again, for instance after installing a package."
+Unchanged specs retain their settings and bindings.  Missing autoloads
+are retried and owned hooks are restored on subsequent calls.
+Use `cmdr-spec-reload' to explicitly reinstall existing specs."
   (interactive)
   (seq-do #'require cmdr-spec-libraries)
   (setq cmdr-spec-skipped nil)
@@ -687,7 +695,13 @@ Safe to call again, for instance after installing a package."
             (if-let* ((reason (cmdr-spec--skip-reason spec)))
                 (push (cons (cmdr-spec-name spec) reason) cmdr-spec-skipped)
               (condition-case err
-                  (cmdr-spec-install (cmdr-spec-name spec))
+                  (if (eq spec (map-elt cmdr-spec--installed
+                                       (cmdr-spec-name spec)))
+                      (progn
+                        (cmdr-spec--load-autoloads spec)
+                        (cmdr-spec--install-hooks spec)
+                        (cmdr-spec--activate-spec (cmdr-spec-name spec)))
+                    (cmdr-spec-install (cmdr-spec-name spec)))
                 (error (cmdr-spec--record-failure spec "install" err)))))
           cmdr-spec-table)
   (setq cmdr-spec-skipped (nreverse cmdr-spec-skipped)))

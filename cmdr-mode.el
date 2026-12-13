@@ -70,6 +70,9 @@ This configuration is attached to `which-key-mode-hook'."
   (when (fboundp 'which-key-setup-side-window-bottom)
     (which-key-setup-side-window-bottom)))
 
+(defvar cmdr-mode--active (bound-and-true-p cmdr-mode)
+  "Non-nil after Cmdr has initialized its managed integrations.")
+
 ;;;###autoload
 (define-minor-mode cmdr-mode
   "Attach `cmdr-mode-map' as a global minor-mode map.
@@ -78,22 +81,30 @@ side-window-bottom display and use the cmdr interactive font prompt."
   :global t
   :group 'convenience
   :keymap cmdr-mode-map
-  (if cmdr-mode
-      (progn
-        (advice-add 'set-frame-font :around #'cmdr-set-frame-font-interactive)
-        (cmdr-mode--apply-settings)
-        (when cmdr-which-key-integration
-          (add-hook 'which-key-mode-hook #'cmdr-mode--setup-which-key)
-          (which-key-mode 1)
-          (when (bound-and-true-p which-key-mode)
-            (cmdr-mode--setup-which-key))))
+  (cond
+   ((and cmdr-mode (not cmdr-mode--active))
+    (setq cmdr-mode--active t)
+    (condition-case err
+        (progn
+          (advice-add 'set-frame-font :around #'cmdr-set-frame-font-interactive)
+          (cmdr-mode--apply-settings)
+          (when cmdr-which-key-integration
+            (add-hook 'which-key-mode-hook #'cmdr-mode--setup-which-key)
+            (if (bound-and-true-p which-key-mode)
+                (cmdr-mode--setup-which-key)
+              (which-key-mode 1))))
+      (error
+       (cmdr-mode -1)
+       (signal (car err) (cdr err)))))
+   ((and (not cmdr-mode) cmdr-mode--active)
     (advice-remove 'set-frame-font #'cmdr-set-frame-font-interactive)
     (remove-hook 'which-key-mode-hook #'cmdr-mode--setup-which-key)
     (when (and (boundp 'which-key-mode-hook)
                (null which-key-mode-hook)
                (not (featurep 'which-key)))
       (makunbound 'which-key-mode-hook))
-    (cmdr-mode--revert-settings)))
+    (cmdr-mode--revert-settings)
+    (setq cmdr-mode--active nil))))
 
 ;;;###autoload
 (defalias 'cmdr-global-minor-mode #'cmdr-mode)

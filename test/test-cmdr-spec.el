@@ -48,6 +48,21 @@
     (should (equal (seq-map #'car cmdr-spec-skipped) '(absent)))
     (should (string-match-p "cmdr-spec-test-no-such-fn" (cdr (car cmdr-spec-skipped))))))
 
+(ert-deftest cmdr-spec-test/discover-does-not-reinstall-unchanged-specs ()
+  "Discovery preserves user changes; explicit reload reapplies settings."
+  (cmdr-spec-test--with-table
+    (let ((ring-bell-function #'ding))
+      (cmdr-register-spec :name discovery-settings
+                         :autoloads "cmdr-test-unavailable-autoloads"
+                         :settings ((ring-bell-function . ignore)))
+      (cmdr-spec-discover)
+      (setq ring-bell-function #'ding)
+      (cmdr-spec-discover)
+      (should (eq ring-bell-function #'ding))
+      (cmdr-spec-reload 'discovery-settings)
+      (should (eq ring-bell-function #'ignore)))))
+
+
 (ert-deftest cmdr-spec-test/opt-in-and-disabled ()
   (cmdr-spec-test--with-table
     (cmdr-register-spec :name opt :opt-in t :bindings (("C-c z o" . ignore)))
