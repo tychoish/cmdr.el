@@ -26,12 +26,42 @@
                 (cmdr-spec-activate-hook (cmdr-spec-get 'gptel)))))
 
 (ert-deftest cmdr-hook-specs-test/discover-refresh-hooks ()
-  (should (eq 'cmdr-spec-discover
+  (should (eq 'cmdr-spec-discover-soon
               (alist-get 'arch-elpa-after-package-install-hook
                          (cmdr-spec-hooks (cmdr-spec-get 'arch)))))
-  (should (eq 'cmdr-spec-discover
+  (should (eq 'cmdr-spec-discover-soon
               (alist-get 'sprite-state-reload-hook
                          (cmdr-spec-hooks (cmdr-spec-get 'sprite))))))
+
+(ert-deftest cmdr-hook-specs-test/discover-soon-coalesces ()
+  (let ((cmdr-spec--discover-timer nil)
+        (calls 0))
+    (cl-letf (((symbol-function 'cmdr-spec-discover) (lambda () (cl-incf calls))))
+      (unwind-protect
+          (progn
+            (cmdr-spec-discover-soon)
+            (let ((first cmdr-spec--discover-timer))
+              (cmdr-spec-discover-soon)
+              (should-not (memq first timer-idle-list)))
+            (should (= 1 (length (seq-filter (lambda (tm) (eq tm cmdr-spec--discover-timer))
+                                             timer-idle-list))))
+            (cmdr-spec--discover-from-timer)
+            (should (= calls 1))
+            (should-not cmdr-spec--discover-timer))
+        (when (timerp cmdr-spec--discover-timer)
+          (cancel-timer cmdr-spec--discover-timer))))))
+
+(ert-deftest cmdr-hook-specs-test/ssh-agent-failure-is-cached ()
+  (let ((cmdr--ssh-agent-failed-at nil)
+        (probes 0))
+    (cl-letf (((symbol-function 'set-up-ssh-agent) (lambda () (cl-incf probes) nil)))
+      (cmdr-ensure-ssh-agent)
+      (cmdr-ensure-ssh-agent)
+      (should (= probes 1))
+      (setq cmdr--ssh-agent-failed-at
+            (time-subtract (current-time) (seconds-to-time 1000)))
+      (cmdr-ensure-ssh-agent)
+      (should (= probes 2)))))
 
 (ert-deftest cmdr-hook-specs-test/winner-mode-self-removes ()
   (let ((window-setup-hook '(cmdr-enable-winner-mode))

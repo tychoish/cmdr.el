@@ -100,11 +100,15 @@
 
 (ert-deftest cmdr-startup/ssh-retries-after-failure ()
   (let ((eat-mode-hook '(cmdr-ensure-ssh-agent))
-        (magit-mode-hook '(cmdr-ensure-ssh-agent)))
+        (magit-mode-hook '(cmdr-ensure-ssh-agent))
+        (cmdr--ssh-agent-failed-at nil))
     (cl-letf (((symbol-function 'set-up-ssh-agent) (lambda () nil)))
       (cmdr-ensure-ssh-agent)
       (should (memq 'cmdr-ensure-ssh-agent eat-mode-hook))
       (should (memq 'cmdr-ensure-ssh-agent magit-mode-hook)))
+    ;; A failed probe is not repeated until the retry interval passes.
+    (setq cmdr--ssh-agent-failed-at
+          (time-subtract (current-time) (seconds-to-time (* 2 cmdr-ssh-agent-retry-interval))))
     (cl-letf (((symbol-function 'set-up-ssh-agent) (lambda () "/valid")))
       (cmdr-ensure-ssh-agent)
       (should-not eat-mode-hook)
