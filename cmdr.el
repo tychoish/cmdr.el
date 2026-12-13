@@ -220,6 +220,8 @@ display name is already in use."
 
 (defun cmdr--ensure-registered ()
   "Signal `user-error' when nothing has been registered."
+  (cmdr-spec-refresh)
+  (cmdr-spec-flush-commands)
   (unless cmdr-command-table
     (user-error "No commands registered; add some with `cmdr-register-command'")))
 

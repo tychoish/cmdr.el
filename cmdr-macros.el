@@ -17,6 +17,8 @@
 (require 'subr-x)
 (require 'seq)
 
+(declare-function cmdr-spec-refresh "cmdr-spec")
+
 (eval-and-compile
   (defun cmdr--build-symbol-name (&rest parts)
     "Join PARTS into a single hyphen-separated string suitable for a symbol name."
@@ -91,6 +93,8 @@ KEYMAP-SYMBOL must hold a keymap once PACKAGE loads; otherwise signal a
 `user-error' and leave STAND-IN installed so a later use can retry.  KEY
 is only rebound, labeled NAME, if it is still bound to STAND-IN."
   (require package)
+  (require 'cmdr-spec)
+  (cmdr-spec-refresh)
   (let ((real-map (and (boundp keymap-symbol) (symbol-value keymap-symbol))))
     (unless (keymapp real-map)
       (user-error "Package `%s' did not define `%s' as a keymap" package keymap-symbol))

@@ -75,7 +75,7 @@ Mirrors the arguments of `cmdr-register-command'."
   "Map features to names of specs waiting for them.")
 
 (defvar cmdr-spec--dispatching nil
-  "Non-nil while the after-load dispatcher is running.")
+  "Non-nil while the mode activation dispatcher is running.")
 
 (defvar cmdr-spec--dispatch-again nil
   "Non-nil when a nested load requires another dispatch pass.")
@@ -98,6 +98,77 @@ Mirrors the arguments of `cmdr-register-command'."
 (defvar cmdr-spec--owned-hooks nil
   "Alist mapping (HOOK . FUNCTION) pairs to their owning spec names.
 Functions already present before installation are never owned by cmdr.")
+
+(defvar cmdr-spec--watched-commands nil
+  "Alist of command entry points and the pending specs they initialize.")
+
+(defvar cmdr-spec--feature-hooks nil
+  "Mode hooks whose activation callbacks are owned by Cmdr.")
+
+(defvar cmdr-spec--mode-watch-owned nil
+  "Non-nil when Cmdr owns its general major mode activation callback.")
+
+(defvar cmdr-spec--transient-watch-owned nil
+  "Non-nil when Cmdr owns its advice on Transient activation.")
+
+(defun cmdr-spec--feature-hook (feature)
+  "Return the mode hook corresponding to FEATURE."
+  (intern (format "%s%s-hook" feature
+                  (if (string-suffix-p "-mode" (symbol-name feature))
+                      ""
+                    "-mode"))))
+
+(defun cmdr-spec--watch-command (command name)
+  "Initialize spec NAME when COMMAND is invoked."
+  (when (and (symbolp command) (fboundp command)
+             (not (eq command 'cmdr-spec-refresh)))
+    (if-let* ((entry (assq command cmdr-spec--watched-commands)))
+        (setcdr entry (cons name (delq name (cdr entry))))
+      (unless (advice-member-p #'cmdr-spec-refresh command)
+        (push (list command name) cmdr-spec--watched-commands)
+        (advice-add command :before #'cmdr-spec-refresh)))))
+
+(defun cmdr-spec--unwatch-commands (name)
+  "Release command activation advice owned by spec NAME."
+  (seq-do (lambda (entry)
+            (setcdr entry (delq name (cdr entry)))
+            (unless (cdr entry)
+              (advice-remove (car entry) #'cmdr-spec-refresh)
+              (setq cmdr-spec--watched-commands
+                    (delq entry cmdr-spec--watched-commands))))
+          (copy-sequence cmdr-spec--watched-commands)))
+
+(defun cmdr-spec--watch-activation ()
+  "Reconcile pending specs when a mode or Transient command is used."
+  (unless (memq #'cmdr-spec-refresh after-change-major-mode-hook)
+    (setq cmdr-spec--mode-watch-owned t)
+    (add-hook 'after-change-major-mode-hook #'cmdr-spec-refresh))
+  (unless (advice-member-p #'cmdr-spec-refresh 'transient-setup)
+    (setq cmdr-spec--transient-watch-owned t)
+    (advice-add 'transient-setup :before #'cmdr-spec-refresh)))
+
+(defun cmdr-spec--unwatch-feature (feature)
+  "Remove Cmdr's owned activation hook for FEATURE."
+  (let ((hook (cmdr-spec--feature-hook feature)))
+    (when (memq hook cmdr-spec--feature-hooks)
+      (remove-hook hook #'cmdr-spec-refresh)
+      (setq cmdr-spec--feature-hooks (delq hook cmdr-spec--feature-hooks)))))
+
+(defun cmdr-spec--stop-watching ()
+  "Remove Cmdr's pending mode and Transient activation triggers."
+  (when cmdr-spec--mode-watch-owned
+    (remove-hook 'after-change-major-mode-hook #'cmdr-spec-refresh)
+    (setq cmdr-spec--mode-watch-owned nil))
+  (when cmdr-spec--transient-watch-owned
+    (advice-remove 'transient-setup #'cmdr-spec-refresh)
+    (setq cmdr-spec--transient-watch-owned nil))
+  (seq-do (lambda (hook) (remove-hook hook #'cmdr-spec-refresh))
+          cmdr-spec--feature-hooks)
+  (setq cmdr-spec--feature-hooks nil)
+  (seq-do (lambda (entry)
+            (advice-remove (car entry) #'cmdr-spec-refresh))
+          cmdr-spec--watched-commands)
+  (setq cmdr-spec--watched-commands nil))
 
 (cl-defmacro cmdr-spec-command (&key category command description transient-key display-name row if ifapt exclude-from-transient)
   "Construct a `cmdr-spec-command'; symbol arguments are quoted data.
@@ -256,6 +327,7 @@ FEATURE is loaded."
 (defun cmdr-spec--put (spec)
   "Add SPEC to `cmdr-spec-table', replacing a same-named spec in place."
   (cmdr-spec-remove-hooks (cmdr-spec-name spec))
+  (cmdr-spec--unwatch-commands (cmdr-spec-name spec))
   (let ((old (seq-find (lambda (s) (eq (cmdr-spec-name s) (cmdr-spec-name spec))) cmdr-spec-table)))
     (when old
       (let ((inst-hook (cmdr-spec--install-hook-name (cmdr-spec-name old)))
@@ -271,13 +343,14 @@ FEATURE is loaded."
                            (map-elt cmdr-spec--pending-by-feature feature))))
       (if remaining
           (map-put! cmdr-spec--pending-by-feature feature remaining)
-        (map-delete cmdr-spec--pending-by-feature feature))))
+        (map-delete cmdr-spec--pending-by-feature feature)
+        (cmdr-spec--unwatch-feature feature))))
   (setq cmdr-spec--pending
         (seq-remove (lambda (old) (eq (cmdr-spec-name old) (cmdr-spec-name spec)))
                     cmdr-spec--pending))
   (when (and (map-empty-p cmdr-spec--pending-by-feature)
              (map-empty-p cmdr-spec--pending-resources))
-    (remove-hook 'after-load-functions #'cmdr-spec--after-load))
+    (cmdr-spec--stop-watching))
   (setq cmdr-spec-table
         (if (seq-find (lambda (s) (eq (cmdr-spec-name s) (cmdr-spec-name spec))) cmdr-spec-table)
             (seq-map (lambda (s)
@@ -480,7 +553,7 @@ Return non-nil if applied, nil otherwise."
     (if pending
         (progn
           (map-put! cmdr-spec--pending-resources name (nreverse pending))
-          (add-hook 'after-load-functions #'cmdr-spec--after-load))
+          (cmdr-spec--watch-activation))
       (map-delete cmdr-spec--pending-resources name))))
 
 (defcustom cmdr-spec-merge-variables '(popper-reference-buffers)
@@ -543,11 +616,23 @@ Other variables are set via `set-default'."
          (t name)))))
 
 (defun cmdr-spec--queue-feature (feature name)
-  "Wait for FEATURE on behalf of spec NAME."
+  "Wait for FEATURE's mode activation on behalf of spec NAME."
   (unless (or (null feature) (eq feature 'none))
     (map-put! cmdr-spec--pending-by-feature feature
               (cons name (delq name (map-elt cmdr-spec--pending-by-feature feature))))
-    (add-hook 'after-load-functions #'cmdr-spec--after-load)))
+    (cmdr-spec--watch-activation)
+    (let ((hook (cmdr-spec--feature-hook feature)))
+      (unless (and (boundp hook)
+                   (memq #'cmdr-spec-refresh (symbol-value hook)))
+        (push hook cmdr-spec--feature-hooks)
+        (add-hook hook #'cmdr-spec-refresh)))
+    (let ((spec (cmdr-spec-get name)))
+      (seq-do (lambda (command) (cmdr-spec--watch-command command name))
+              (append (list feature)
+                      (ensure-list (cmdr-spec-probe spec))
+                      (seq-map #'cdr (cmdr-spec-bindings spec))
+                      (seq-map #'cmdr-spec-command-command
+                               (cmdr-spec-commands spec)))))))
 
 (defun cmdr-spec--activate-spec (name &optional force resolved-feature)
   "Apply resources and activate NAME once, or again when FORCE is non-nil.
@@ -561,19 +646,25 @@ Use RESOLVED-FEATURE when the caller has already resolved it."
             (cmdr-spec--activate-transient-suffixes spec)
             (when missing
               (map-put! cmdr-spec--pending-resources name t)
-              (add-hook 'after-load-functions #'cmdr-spec--after-load)))
+              (cmdr-spec--watch-activation)))
           (when (and (not (eq feature 'none)) (featurep feature)
                      (or force (not (map-elt cmdr-spec--activated name))))
             (run-hooks (cmdr-spec--activate-hook-name name))
-            (map-put! cmdr-spec--activated name t)))
+            (map-put! cmdr-spec--activated name t)
+            (setq cmdr-spec--dispatch-again t))
+          (unless (or (map-contains-key cmdr-spec--pending-resources name)
+                      (seq-some (lambda (names) (memq name names))
+                                (map-values cmdr-spec--pending-by-feature)))
+            (cmdr-spec--unwatch-commands name)))
       (map-delete cmdr-spec--activating name)
       (when (and cmdr-spec--dispatch-again
                  (not cmdr-spec--dispatching)
                  (map-empty-p cmdr-spec--activating))
-        (cmdr-spec--after-load nil)))))
+        (cmdr-spec-refresh nil)))))
 
-(defun cmdr-spec--after-load (_file)
-  "Dispatch pending spec work after a library loads."
+;;;###autoload
+(defun cmdr-spec-refresh (&rest _ignored)
+  "Apply pending spec work from mode hooks or explicit Cmdr entry points."
   (if (or cmdr-spec--dispatching (not (map-empty-p cmdr-spec--activating)))
       (setq cmdr-spec--dispatch-again t)
     (let ((cmdr-spec--dispatching t)
@@ -585,6 +676,7 @@ Use RESOLVED-FEATURE when the caller has already resolved it."
           (dolist (feature (map-keys cmdr-spec--pending-by-feature))
             (when (featurep feature)
               (setq names (append (map-elt cmdr-spec--pending-by-feature feature) names))
+              (cmdr-spec--unwatch-feature feature)
               (map-delete cmdr-spec--pending-by-feature feature)
               (when (and (eq feature 'cmdr) cmdr-spec--pending)
                 (cmdr-spec-flush-commands))))
@@ -598,7 +690,7 @@ Use RESOLVED-FEATURE when the caller has already resolved it."
                  (cmdr-spec--record-failure (cmdr-spec-get name) "activation" err)))))))
       (when (and (map-empty-p cmdr-spec--pending-by-feature)
                  (map-empty-p cmdr-spec--pending-resources))
-        (remove-hook 'after-load-functions #'cmdr-spec--after-load)))
+        (cmdr-spec--stop-watching)))
     (setq cmdr-spec--dispatch-again nil)))
 
 ;;;###autoload
@@ -680,6 +772,7 @@ Installing again is idempotent."
         (cmdr-spec--queue-feature feature name))
       (cmdr-spec--activate-spec name nil feature))
     (map-put! cmdr-spec--installed name spec)
+    (cmdr-spec-refresh)
     spec))
 
 ;;;###autoload

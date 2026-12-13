@@ -41,6 +41,13 @@
 
 (ert-deftest cmdr-startup/hooks-install-before-already-loaded-activation ()
   (let ((cmdr-spec-table nil)
+        (cmdr-spec--watched-commands nil)
+        (cmdr-spec--feature-hooks nil)
+        (cmdr-spec--mode-watch-owned nil)
+        (cmdr-spec--transient-watch-owned nil)
+        (cmdr-spec--pending nil)
+        (cmdr-spec--pending-by-feature (make-hash-table :test #'eq))
+        (cmdr-spec--pending-resources (make-hash-table :test #'eq))
         (cmdr-spec--owned-hooks nil)
         (cmdr-spec--activated (make-hash-table :test #'eq))
         (cmdr-spec--installed (make-hash-table :test #'eq))

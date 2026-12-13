@@ -99,8 +99,13 @@ packages installed outside =package.el=.
 (autoloads count), so packages are never required just to be bound.  Run
 it from =after-init-hook=; it is safe to run again.  Skipped specs and the
 reason are in =cmdr-spec-skipped= (see =cmdr-spec-report=).  Registry
-commands are only handed to =cmdr-register-command= once =cmdr= itself is
-loaded.
+commands are handed to =cmdr-register-command= when a Cmdr frontend is used.
+
+Pending integrations initialize through mode hooks, declared command entry
+points, and Transient invocation. Loading a library alone does not initialize
+its integration. Call =cmdr-spec-refresh= explicitly after programmatic setup
+that has no mode or command entry point. Discovery preserves settings and
+bindings for unchanged specs; use =cmdr-spec-reload= to reapply them.
 
 - =cmdr-disabled-specs= :: names discovery must not install.
 - =cmdr-opt-in-specs= :: names of =:opt-in= specs to install.  The
@@ -135,8 +140,8 @@ Each =ssh-add -l= probe is bounded by =cmdr-ssh-agent-probe-timeout=;
 an agent with no identities is usable.  Failed discovery leaves the hooks
 installed so later use can retry.  No new agent is started.
 
-The Alert spec selects an available notification backend when Alert
-loads.  Selection checks platform capabilities rather than the current
+The Alert spec selects an available notification backend before the first
+notification. Selection checks platform capabilities rather than the current
 frame, so daemon startup does not force a terminal-specific choice.
 Personal theme selection and palette overrides remain in user config.
 

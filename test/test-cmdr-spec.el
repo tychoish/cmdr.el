@@ -21,6 +21,10 @@
          (cmdr-spec-skipped nil)
          (cmdr-spec--pending nil)
          (cmdr-spec--owned-hooks nil)
+         (cmdr-spec--watched-commands nil)
+         (cmdr-spec--feature-hooks nil)
+         (cmdr-spec--mode-watch-owned nil)
+         (cmdr-spec--transient-watch-owned nil)
          (cmdr-spec-libraries nil)
          (cmdr-disabled-specs nil)
          (cmdr-opt-in-specs nil)
@@ -34,9 +38,11 @@
          (cmdr-cycle-groups nil)
          (cmdr-cycle--buffers nil)
          (cmdr-cycle--group nil)
-         (after-load-functions (copy-sequence after-load-functions))
+         (after-change-major-mode-hook nil)
          (cmdr-mode-map (make-sparse-keymap)))
-     ,@body))
+     (unwind-protect
+         (progn ,@body)
+       (cmdr-spec--stop-watching))))
 
 (ert-deftest cmdr-spec-test/discover-skips-unbound-probe ()
   (cmdr-spec-test--with-table
@@ -256,13 +262,13 @@
           (cmdr-spec-install 'magit-dash)
           (should (= 0 cmdr-spec-test--magit-dash-registrations))
           (push 'magit-dash-open features)
-          (cmdr-spec--after-load "magit-dash-open.el")
+          (cmdr-spec-refresh "magit-dash-open.el")
           (should (= 0 cmdr-spec-test--magit-dash-registrations))
           (fset 'magit-dash-register #'ignore)
           (push 'magit-dash features)
-          (cmdr-spec--after-load "magit-dash.el")
+          (cmdr-spec-refresh "magit-dash.el")
           (should (= 1 cmdr-spec-test--magit-dash-registrations))
-          (cmdr-spec--after-load "unrelated.el")
+          (cmdr-spec-refresh "unrelated.el")
           (should (= 1 cmdr-spec-test--magit-dash-registrations)))))))
 
 (ert-deftest cmdr-spec-test/install-avoids-unnecessary-feature-lookups ()
@@ -441,12 +447,12 @@
         :keymap-bindings ((test-pkg test-cmdr-spec--deferred-map
                            ("d" . 'ignore))))
       (cmdr-spec-install 'deferred-map)
-      (should (memq #'cmdr-spec--after-load after-load-functions))
+      (should (memq #'cmdr-spec-refresh after-change-major-mode-hook))
       (setq test-cmdr-spec--deferred-map (make-sparse-keymap))
       (provide 'test-pkg)
-      (cmdr-spec--after-load "test-pkg")
+      (cmdr-spec-refresh "test-pkg")
       (should (eq (keymap-lookup test-cmdr-spec--deferred-map "d") 'ignore))
-      (should-not (memq #'cmdr-spec--after-load after-load-functions)))))
+      (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook)))))
 
 (ert-deftest cmdr-spec-test/transient-suffixes-deferred ()
   (cmdr-spec-test--with-table
@@ -459,7 +465,7 @@
             (cmdr-spec-install 'test-ts)
             (should (gethash 'test-ts cmdr-spec--pending-resources))
             (put 'test-cmdr-spec--prefix 'transient--layout t)
-            (cmdr-spec--after-load "test")
+            (cmdr-spec-refresh "test")
             (should (equal inserted '((test-cmdr-spec--prefix (-1) ("x" "ext" ignore)))))
             (should-not (gethash 'test-ts cmdr-spec--pending-resources)))
         (put 'test-cmdr-spec--prefix 'transient--layout nil)))))
@@ -551,6 +557,8 @@
           (cmdr-spec-install 'test-defer)
           (should-not cmdr-spec-test--deferred-ran)
           (load feature-file nil t)
+          (should-not cmdr-spec-test--deferred-ran)
+          (run-hooks 'cmdr-test-deferred-feature-mode-hook)
           (should cmdr-spec-test--deferred-ran))
         (setq features (delq 'cmdr-test-deferred-feature features))
         (delete-file feature-file)))))
@@ -577,9 +585,11 @@
             (cmdr-spec-install 'late-registration)
             (add-hook 'cmdr-spec-late-registration-activate-hook #'cmdr-spec-test--late-hook)
             (load file nil t)
+            (should-not cmdr-spec-test--late-hook-ran)
+            (run-hooks 'cmdr-spec-test-late-feature-mode-hook)
             (should cmdr-spec-test--late-hook-ran)
             (should (map-empty-p cmdr-spec--pending-by-feature))
-            (should-not (memq #'cmdr-spec--after-load after-load-functions)))
+            (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook)))
         (delete-file file)))))
 
 (ert-deftest cmdr-spec-test/reload-and-redefine-activation ()
@@ -605,27 +615,27 @@
         (cmdr-register-spec :name commands :feature none
           :commands ((cmdr-spec-command :category test :command ignore)))
         (cmdr-spec-install 'commands)
-        (should (memq #'cmdr-spec--after-load after-load-functions))
+        (should (memq #'cmdr-spec-refresh after-change-major-mode-hook))
         (provide 'cmdr)
-        (cmdr-spec--after-load "cmdr")
+        (cmdr-spec-refresh "cmdr")
         (should (= (length registered) 1))
         (should-not cmdr-spec--pending)
-        (should-not (memq #'cmdr-spec--after-load after-load-functions))))))
+        (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook))))))
 
 (ert-deftest cmdr-spec-test/featureless-spec-does-not-leave-dispatcher ()
   (cmdr-spec-test--with-table
     (cmdr-register-spec :name no-library :bindings (("C-c z" . ignore)))
     (cmdr-spec-install 'no-library)
-    (should-not (memq #'cmdr-spec--after-load after-load-functions))))
+    (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook))))
 
 (ert-deftest cmdr-spec-test/replacement-clears-pending-dispatcher ()
   (cmdr-spec-test--with-table
     (cmdr-register-spec :name replaced :feature never-loaded
                         :activate-hook #'cmdr-spec-test--inst-fn)
     (cmdr-spec-install 'replaced)
-    (should (memq #'cmdr-spec--after-load after-load-functions))
+    (should (memq #'cmdr-spec-refresh after-change-major-mode-hook))
     (cmdr-register-spec :name replaced :feature none)
-    (should-not (memq #'cmdr-spec--after-load after-load-functions))))
+    (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook))))
 
 (ert-deftest cmdr-spec-test/install-does-not-use-eval-after-load ()
   (cmdr-spec-test--with-table
@@ -666,11 +676,12 @@
                                  ("d" . ignore))))
             (cmdr-spec-install 'late-map)
             (should (gethash 'late-map cmdr-spec--pending-resources))
-            (should (memq #'cmdr-spec--after-load after-load-functions))
+            (should (memq #'cmdr-spec-refresh after-change-major-mode-hook))
             (load file nil t)
+            (run-hooks 'after-change-major-mode-hook)
             (should (eq (keymap-lookup test-cmdr-spec--deferred-map "d") #'ignore))
             (should-not (gethash 'late-map cmdr-spec--pending-resources))
-            (should-not (memq #'cmdr-spec--after-load after-load-functions)))
+            (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook)))
         (delete-file file)))))
 
 (ert-deftest cmdr-spec-test/real-transient-layout-appears-and-reloads-once ()
@@ -692,9 +703,10 @@
             (cmdr-spec-install 'late-layout)
             (should (gethash 'late-layout cmdr-spec--pending-resources))
             (load file nil t)
+            (run-hooks 'after-change-major-mode-hook)
             (should (transient-get-suffix prefix "x"))
             (should-not (gethash 'late-layout cmdr-spec--pending-resources))
-            (should-not (memq #'cmdr-spec--after-load after-load-functions))
+            (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook))
             (let ((layout (format "%S" (get prefix 'transient--layout))))
               (cmdr-spec-reload 'late-layout)
               (cmdr-spec-reload 'late-layout)
@@ -727,10 +739,11 @@
             (cmdr-spec-install 'nested-first)
             (cmdr-spec-install 'nested-second)
             (load first nil t)
+            (run-hooks 'after-change-major-mode-hook)
             (should (= cmdr-spec-test--nested-count 1))
             (should (= cmdr-spec-test--nested-second-count 1))
             (should (= (hash-table-count cmdr-spec--pending-by-feature) 0))
-            (should-not (memq #'cmdr-spec--after-load after-load-functions)))
+            (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook)))
         (delete-file first)
         (delete-file cmdr-spec-test--nested-file)))))
 
@@ -755,7 +768,7 @@
                          (unless loaded (setq loaded t) (load file nil t)))))
               (cmdr-spec-install 'nested-map))
             (should (eq (keymap-lookup test-cmdr-spec--deferred-map "d") #'ignore))
-            (should-not (memq #'cmdr-spec--after-load after-load-functions)))
+            (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook)))
         (delete-file file)))))
 
 (ert-deftest cmdr-spec-test/unknown-keymap-option-rejected ()
@@ -802,9 +815,10 @@
             (cmdr-spec-install 'nested-resource-b)
             (cmdr-spec-install 'nested-resource-a)
             (load feature-file nil t)
+            (run-hooks 'after-change-major-mode-hook)
             (should (= cmdr-spec-test--late-map-count 1))
             (should (eq (keymap-lookup test-cmdr-spec--deferred-map "d") #'ignore))
-            (should-not (memq #'cmdr-spec--after-load after-load-functions)))
+            (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook)))
         (delete-file cmdr-spec-test--late-map-file)
         (delete-file feature-file)))))
 
@@ -856,13 +870,15 @@
             (cmdr-spec-install 'failure-test)
             (cmdr-spec-install 'success-test)
             (load feature-file nil t)
+            (run-hooks 'after-change-major-mode-hook)
             (should (= cmdr-spec-test--failure-count 1))
             (should (= cmdr-spec-test--successful-count 1))
             (should (gethash 'failure-test cmdr-spec--pending-resources))
             (load retry-file nil t)
+            (run-hooks 'after-change-major-mode-hook)
             (should (= cmdr-spec-test--failure-count 2))
             (should (= cmdr-spec-test--successful-count 1))
-            (should-not (memq #'cmdr-spec--after-load after-load-functions)))
+            (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook)))
         (delete-file feature-file)
         (delete-file retry-file)))))
 
@@ -893,8 +909,9 @@
             (cmdr-spec-install 'cycle-test)
             (should (cmdr-cycle-group-get 'sample-cycle))
             (should-not test-cmdr-spec--deferred-map)
-            (should (memq #'cmdr-spec--after-load after-load-functions))
+            (should (memq #'cmdr-spec-refresh after-change-major-mode-hook))
             (load feature-file nil t)
+            (run-hooks 'after-change-major-mode-hook)
             (should (eq (keymap-lookup test-cmdr-spec--deferred-map "C-c SPC")
                         #'cmdr-cycle-next-buffer))
             (should (eq (keymap-lookup test-cmdr-spec--deferred-map "C-c C-SPC")
@@ -941,9 +958,9 @@
         (should (= locate-calls 0))))))
 
 (ert-deftest cmdr-spec-test/inert-spec-skips-queue-and-after-load ()
-  "Inert specs without feature work do not queue on `after-load-functions'."
+  "Inert specs without feature work do not queue on `after-change-major-mode-hook'."
   (cmdr-spec-test--with-table
-    (let ((after-load-functions nil)
+    (let ((after-change-major-mode-hook nil)
           (locate-calls 0))
       (cl-letf (((symbol-function 'locate-library)
                  (lambda (&rest _) (cl-incf locate-calls) nil))
@@ -955,7 +972,70 @@
         (cmdr-spec-discover)
         (should (= locate-calls 0))
         (should (map-empty-p cmdr-spec--pending-by-feature))
-        (should-not (memq #'cmdr-spec--after-load after-load-functions))))))
+        (should-not (memq #'cmdr-spec-refresh after-change-major-mode-hook))))))
+
+(defvar cmdr-spec-test--entry-events nil)
+
+(defun cmdr-spec-test--activate-entry ()
+  "Record initialization before the entry point runs."
+  (push 'activate cmdr-spec-test--entry-events))
+
+(ert-deftest cmdr-spec-test/first-autoloaded-command-initializes-spec ()
+  "Cmdr initializes a library without a mode before its first command runs."
+  (cmdr-spec-test--with-table
+    (let ((file (make-temp-file "cmdr-first-command-" nil ".el"))
+          (features (copy-sequence features))
+          (cmdr-spec-test--entry-events nil))
+      (unwind-protect
+          (progn
+            (with-temp-file file
+              (insert "(defun cmdr-spec-test--entry ()\n"
+                      "  (interactive)\n"
+                      "  (push 'command cmdr-spec-test--entry-events))\n"
+                      "(provide 'cmdr-spec-test-entry-library)\n"))
+            (autoload 'cmdr-spec-test--entry file nil t)
+            (cmdr-register-spec :name unrelated-pending
+                                :feature cmdr-spec-test-never-loaded
+                                :activate-hook #'ignore)
+            (cmdr-spec-install 'unrelated-pending)
+            (cmdr-register-spec
+              :name first-entry :probe cmdr-spec-test--entry
+              :feature cmdr-spec-test-entry-library
+              :activate-hook #'cmdr-spec-test--activate-entry)
+            (cmdr-spec-install 'first-entry)
+            (should-not cmdr-spec-test--entry-events)
+            (call-interactively #'cmdr-spec-test--entry)
+            (should (equal (reverse cmdr-spec-test--entry-events)
+                           '(activate command)))
+            (should-not (advice-member-p #'cmdr-spec-refresh
+                                         'cmdr-spec-test--entry))
+            (call-interactively #'cmdr-spec-test--entry)
+            (should (equal (reverse cmdr-spec-test--entry-events)
+                           '(activate command command))))
+        (cmdr-spec--stop-watching)
+        (fmakunbound 'cmdr-spec-test--entry)
+        (delete-file file)))))
+
+(ert-deftest cmdr-spec-test/mode-feature-uses-its-actual-hook ()
+  "Features already ending in mode use their existing mode-hook name."
+  (should (eq (cmdr-spec--feature-hook 'builder-mode) 'builder-mode-hook))
+  (should (eq (cmdr-spec--feature-hook 'gptel) 'gptel-mode-hook)))
+
+(ert-deftest cmdr-spec-test/string-probe-initializes-before-first-notification ()
+  "The Alert library probe initializes its feature's callable entry point."
+  (cmdr-spec-test--with-table
+    (let ((features (delq 'alert (copy-sequence features)))
+          (cmdr-spec-test--entry-events nil))
+      (cl-letf (((symbol-function 'alert)
+                 (lambda (&rest _) (push 'notification cmdr-spec-test--entry-events))))
+        (cmdr-register-spec :name alert :probe "alert"
+                            :activate-hook #'cmdr-spec-test--activate-entry)
+        (cmdr-spec-install 'alert)
+        (provide 'alert)
+        (should-not cmdr-spec-test--entry-events)
+        (alert "First notification")
+        (should (equal (reverse cmdr-spec-test--entry-events)
+                       '(activate notification)))))))
 
 (provide 'test-cmdr-spec)
 ;;; test-cmdr-spec.el ends here

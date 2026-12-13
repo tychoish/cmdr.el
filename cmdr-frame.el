@@ -24,7 +24,6 @@
 
 (defvar use-system-tooltips)
 (defvar x-gtk-use-system-tooltips)
-(defvar modus-themes-after-load-theme-hook)
 
 (defgroup cmdr-frame nil
   "Frame and display configuration for cmdr."
@@ -217,23 +216,15 @@
   :group 'cmdr-frame
   (if cmdr-frame-mode
       (progn
-        (when cmdr-frame-opacity
-          (ensure-frame-opacity cmdr-frame-opacity))
         (when cmdr-frame-reuse-readonly-windows
           (add-to-list 'display-buffer-alist cmdr-frame-readonly-display-buffer-entry))
         (when cmdr-frame-high-contrast-tooltips
-          (cmdr-frame--disable-system-tooltips)
-          (cmdr-frame--apply-tooltip-face))
+          (cmdr-frame--disable-system-tooltips))
         (add-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
         (add-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
-        (add-hook 'modus-themes-after-load-theme-hook
-                  #'cmdr-frame--reapply-after-theme)
         (seq-do #'cmdr-frame--setup-frame (frame-list)))
     (remove-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
-    (when (boundp 'modus-themes-after-load-theme-hook)
-      (remove-hook 'modus-themes-after-load-theme-hook
-                   #'cmdr-frame--reapply-after-theme))
     (cmdr-frame--restore-tooltip-face)
     (cmdr-frame--restore-system-tooltips)
     (setq display-buffer-alist

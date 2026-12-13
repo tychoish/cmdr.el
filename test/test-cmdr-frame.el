@@ -1,11 +1,35 @@
 ;;; test-cmdr-frame.el --- Tests for cmdr frame management -*- lexical-binding: t; -*-
 
 (defvar use-system-tooltips)
-(defvar modus-themes-after-load-theme-hook)
+(defvar modus-themes-after-load-theme-hook nil)
 
 (require 'ert)
 (require 'cmdr-ops)
 (require 'cmdr-frame)
+
+(ert-deftest cmdr-frame-test/setup-once-per-frame ()
+  "Activation applies opacity and tooltips only once per existing frame."
+  (let ((cmdr-frame-mode nil)
+        (cmdr-frame-opacity 95)
+        (cmdr-frame-high-contrast-tooltips t)
+        (cmdr-frame-contextual-menubar nil)
+        (cmdr-frame-tty-transparent nil)
+        (cmdr-frame-buffer-predicate nil)
+        (opacity-calls 0)
+        (tooltip-calls 0))
+    (cl-letf (((symbol-function 'frame-list) (lambda () (list (selected-frame))))
+              ((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+              ((symbol-function 'ensure-frame-opacity)
+               (lambda (&rest _) (setq opacity-calls (1+ opacity-calls))))
+              ((symbol-function 'cmdr-frame--disable-system-tooltips) #'ignore)
+              ((symbol-function 'cmdr-frame--apply-tooltip-face)
+               (lambda () (setq tooltip-calls (1+ tooltip-calls)))))
+      (unwind-protect
+          (progn
+            (cmdr-frame-mode 1)
+            (should (= opacity-calls 1))
+            (should (= tooltip-calls 1)))
+        (cmdr-frame-mode -1)))))
 
 (ert-deftest cmdr-frame-test/disable-all-themes ()
   (let ((disabled nil)
@@ -69,8 +93,8 @@
           (cmdr-frame-mode 1)
           (should (memq #'cmdr-frame--setup-frame after-make-frame-functions))
           (should (memq #'cmdr-frame--reapply-after-theme enable-theme-functions))
-          (should (memq #'cmdr-frame--reapply-after-theme
-                        modus-themes-after-load-theme-hook))
+          (should-not (memq #'cmdr-frame--reapply-after-theme
+                            modus-themes-after-load-theme-hook))
           (should (member cmdr-frame-readonly-display-buffer-entry display-buffer-alist))
           (cmdr-frame-mode -1)
           (should-not (memq #'cmdr-frame--setup-frame after-make-frame-functions))
