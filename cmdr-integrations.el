@@ -383,7 +383,7 @@
 (cmdr-register-spec
   :name arch
   :probe arch-list
-  :settings ((popper-reference-buffers . (arch-install-mode)))
+  :settings ((popper-reference-buffers . (arch-install-mode arch-elpa-progress-mode)))
   :commands ((cmdr-spec-command :row 2
                                 :category arch
                                 :command arch-find-package
@@ -393,18 +393,18 @@
                                 :category arch
                                 :command arch-list
                                 :description "arch package list"
-                                :transient-key "ll")))
+                                :transient-key "ll")
+             (cmdr-spec-command :row 2
+                                :category arch
+                                :command arch-elpa-upgrade-packages
+                                :description "upgrade configured packages"
+                                :exclude-from-transient t)))
 
 (cmdr-register-spec
   :name elpaish
-  :probe elpaish-install-upgrade-packages
+  :probe elpaish-menu
   :settings ((popper-reference-buffers . (elpaish-build-mode elpaish-check-mode elpaish-status-mode)))
-  :transient-suffixes ((elpaish-menu elpaish-menu (-1 -1 0) ("x" "extended elpaish commands" execute-extended-elpaish-command)))
-  :commands ((cmdr-spec-command :row 2
-                                :category elpaish
-                                :command elpaish-install-upgrade-packages
-                                :description "upgrade configured packages"
-                                :exclude-from-transient t)))
+  :transient-suffixes ((elpaish-menu elpaish-menu (-1 -1 0) ("x" "extended elpaish commands" execute-extended-elpaish-command))))
 
 (cmdr-register-spec
   :name whitespace
@@ -501,7 +501,7 @@
                                 :transient-key "er")
              (cmdr-spec-command :row 2
                                 :category emacs
-                                :command elpaish-install-upgrade-packages
+                                :command arch-elpa-upgrade-packages
                                 :display-name "upgrade-emacs-packages"
                                 :description "upgrade packages"
                                 :transient-key "eu")))
