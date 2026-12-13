@@ -107,10 +107,14 @@
   (let ((select-enable-clipboard t))
     (call-interactively #'git-link)))
 
+(defun cmdr-magit-enable-diff-edit-hunk ()
+  "Allow `magit-diff-edit-hunk-commit', which Magit disables by default."
+  (put 'magit-diff-edit-hunk-commit 'disabled nil))
+
 (cmdr-register-spec
   :name magit
   :probe magit-status
-  :hooks ((magit-mode-hook . cmdr-ensure-ssh-agent)
+  :hooks ((magit-mode-hook . (cmdr-ensure-ssh-agent cmdr-magit-enable-diff-edit-hunk))
           (magit-status-mode-hook . cmdr-magit-status-setup))
   :prefixes (("C-x g" . "magit"))
   :bindings (("C-x g s" . magit-status)
@@ -389,6 +393,8 @@
   :name aggressive-fill
   :doc "Only fill comments in programming modes."
   :probe aggressive-fill-paragraph-mode
+  :hooks ((org-mode-hook . aggressive-fill-paragraph-mode)
+          (markdown-mode-hook . aggressive-fill-paragraph-mode))
   :settings ((afp-fill-comments-only-mode-list prog-mode)))
 
 ;; The `fill' spec (afp honoring `orgx-fill-suppressed-p') moved into

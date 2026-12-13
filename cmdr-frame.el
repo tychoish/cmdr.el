@@ -220,6 +220,7 @@
           (add-to-list 'display-buffer-alist cmdr-frame-readonly-display-buffer-entry))
         (when cmdr-frame-high-contrast-tooltips
           (cmdr-frame--disable-system-tooltips))
+        (xterm-mouse-mode 1)
         (add-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
         (add-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
         (seq-do #'cmdr-frame--setup-frame (frame-list)))

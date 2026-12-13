@@ -73,10 +73,18 @@
    (dired dired-mode-map
     ("w" . wdired-change-to-wdired-mode))))
 
+(defun cmdr-enable-winner-mode ()
+  "Enable `winner-mode' once, when the first frame is ready."
+  (remove-hook 'window-setup-hook #'cmdr-enable-winner-mode)
+  (remove-hook 'server-after-make-frame-hook #'cmdr-enable-winner-mode)
+  (winner-mode 1))
+
 (cmdr-register-spec
   :name windows
   :doc "Window navigation and sizing bindings (windmove and increase-window)."
   :opt-in t
+  :hooks ((window-setup-hook . cmdr-enable-winner-mode)
+          (server-after-make-frame-hook . cmdr-enable-winner-mode))
   :bindings (("M-h" . windmove-left)
              ("M-j" . windmove-down)
              ("M-k" . windmove-up)

@@ -25,6 +25,7 @@
   "Enable available Agent Shell buffer integrations explicitly."
   (require 'ansi-color)
   (ansi-color-for-comint-mode-on)
+  (face-remap-add-relative 'comint-highlight-input :weight 'bold)
   (cmdr-enable-modes 'agent-shell-quota-mode-line-mode
                      'agent-shell-queue-ask-steering-mode
                      'agent-shell-notifications-mode
@@ -33,6 +34,19 @@
 (defun cmdr-agent-shell-queue-setup ()
   "Enable the available global Agent Shell queue integration."
   (cmdr-enable-modes 'agent-shell-queue-global-mode))
+
+(defun cmdr-agent-shell-mcpkit-setup ()
+  "Enable the mcpkit Agent Shell integration and initialize its services."
+  (cmdr-enable-modes 'mcpkit-agent-shell-mode)
+  (if (fboundp 'mcpkit-init-services)
+      (mcpkit-init-services)
+    (message "cmdr: skipped unavailable function mcpkit-init-services")))
+
+(defun cmdr-gptel-mcpkit-setup ()
+  "Enable the mcpkit gptel integration."
+  (cmdr-enable-modes 'mcpkit-gptel-mode))
+
+(declare-function mcpkit-init-services "mcpkit")
 
 (defun cmdr-denote-setup ()
   "Enable available Denote buffer and navigation integrations."
@@ -196,7 +210,7 @@
   :name agent-shell
   :probe agent-shell
   :hooks ((agent-shell-mode-hook . cmdr-agent-shell-setup))
-  :activate-hook #'cmdr-agent-shell-queue-setup
+  :activate-hook (cmdr-agent-shell-queue-setup cmdr-agent-shell-mcpkit-setup)
   :cycle-groups ((:name agent-shell
                   :label "agent-shell"
                   :modes (agent-shell-mode agent-shell-viewport-view-mode
@@ -307,6 +321,8 @@
 (cmdr-register-spec
   :name org
   :probe orgx-capture
+  :hooks ((org-mode-hook . orgx-fill-guard-mode)
+          (markdown-mode-hook . orgx-fill-guard-mode))
   ;; The M-o binding and the popper-reference-buffers entry moved into
   ;; orgx (orgx-global-mode-map and orgx-global-managed-settings); cmdr
   ;; keeps only the command registry wiring.
@@ -363,6 +379,8 @@
 (cmdr-register-spec
   :name sprite
   :probe sprite-list
+  :hooks ((sprite-state-global-mode-hook . annotated-completing-read-setup-history)
+          (sprite-state-reload-hook . cmdr-spec-discover))
   :settings ((popper-reference-buffers . (mcpkit-stats-mode logx-view-mode)))
   :commands ((cmdr-spec-command :row 2
                                 :category sprite
@@ -383,6 +401,7 @@
 (cmdr-register-spec
   :name arch
   :probe arch-list
+  :hooks ((arch-elpa-after-package-install-hook . cmdr-spec-discover))
   :settings ((popper-reference-buffers . (arch-install-mode hitl-plan-mode)))
   :commands ((cmdr-spec-command :row 2
                                 :category arch
@@ -427,6 +446,7 @@
 (cmdr-register-spec
   :name gptel
   :probe gptel
+  :activate-hook #'cmdr-gptel-mcpkit-setup
   :prefixes (("C-c r" . "robot")
              ("C-c r g" . "gptel"))
   :bindings (("C-c r g g" . gptel)
@@ -470,9 +490,14 @@
              ("C-c r o t x" . execute-extended-ollama-tailnet-command))
   :transient-suffixes ((ollama-transient ollama-transient-menu (-1 0) ("x" "emacs ollama commands" execute-extended-ollama-command))))
 
+(defun cmdr-hud-modeline-column-numbers ()
+  "Show column numbers in the mode line."
+  (column-number-mode 1))
+
 (cmdr-register-spec
   :name hud-modeline
   :probe hud-modeline-mode
+  :hooks ((hud-modeline-mode-hook . cmdr-hud-modeline-column-numbers))
   :prefixes (("C-c t" . "core")
              ("C-c t t" . "theme"))
   :bindings (("C-c t t i" . toggle-hud-modeline-icons)
@@ -515,6 +540,54 @@
                                 :display-name "upgrade-emacs-packages"
                                 :description "upgrade packages"
                                 :transient-key "eu")))
+
+;; Small packages configured only through a mode hook.
+
+(defun cmdr-erc-require-tracking ()
+  "Load `tracking' for ERC buffers."
+  (require 'tracking))
+
+(defun cmdr-latex-setup ()
+  "Enable reftex and line wrapping, and disable auto-fill, in LaTeX buffers."
+  (turn-on-reftex)
+  (visual-line-mode 1)
+  (turn-off-auto-fill))
+
+(cmdr-register-spec
+  :name erc-tracking
+  :probe "tracking"
+  :hooks ((erc-mode-hook . cmdr-erc-require-tracking)))
+
+(cmdr-register-spec
+  :name latex
+  :probe LaTeX-mode
+  :hooks ((LaTeX-mode-hook . cmdr-latex-setup)))
+
+(cmdr-register-spec
+  :name overmark
+  :probe overmark-global-mode
+  :hooks ((prog-mode-hook . overmark-global-mode)
+          (text-mode-hook . overmark-global-mode)))
+
+(cmdr-register-spec
+  :name treesit-auto
+  :probe treesit-auto-mode
+  :hooks ((prog-mode-hook . treesit-auto-mode)))
+
+(cmdr-register-spec
+  :name dashux
+  :probe dashux-setup-savehist
+  :hooks ((savehist-mode-hook . dashux-setup-savehist)))
+
+(defun cmdr-nerd-icons-completion-setup ()
+  "Enable `nerd-icons-completion-mode' once, on first minibuffer use."
+  (remove-hook 'minibuffer-setup-hook #'cmdr-nerd-icons-completion-setup)
+  (cmdr-enable-modes 'nerd-icons-completion-mode))
+
+(cmdr-register-spec
+  :name nerd-icons-completion
+  :probe nerd-icons-completion-mode
+  :hooks ((minibuffer-setup-hook . cmdr-nerd-icons-completion-setup)))
 
 (provide 'cmdr-integrations)
 ;;; cmdr-integrations.el ends here
