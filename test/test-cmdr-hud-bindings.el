@@ -130,10 +130,13 @@
 
 (ert-deftest cmdr-test/migrated-hud-bindings ()
   (let ((cmdr-mode-map (make-sparse-keymap)))
-    (seq-do #'cmdr-spec-install (seq-map #'cmdr-spec-name cmdr-spec-table))
-    (seq-do (lambda (binding)
-              (should (eq (keymap-lookup cmdr-mode-map (car binding)) (cdr binding))))
-            cmdr-test-hud-bindings)))
+    (unwind-protect
+        (progn
+          (seq-do #'cmdr-spec-install (seq-map #'cmdr-spec-name cmdr-spec-table))
+          (seq-do (lambda (binding)
+                    (should (eq (keymap-lookup cmdr-mode-map (car binding)) (cdr binding))))
+                  cmdr-test-hud-bindings))
+      (cmdr-spec-remove-hooks))))
 
 (provide 'test-cmdr-hud-bindings)
 ;;; test-cmdr-hud-bindings.el ends here
