@@ -1022,20 +1022,31 @@
   (should (eq (cmdr-spec--feature-hook 'gptel) 'gptel-mode-hook)))
 
 (ert-deftest cmdr-spec-test/string-probe-initializes-before-first-notification ()
-  "The Alert library probe initializes its feature's callable entry point."
+  "A string probe initializes its feature's autoloaded entry point first."
   (cmdr-spec-test--with-table
-    (let ((features (delq 'alert (copy-sequence features)))
-          (cmdr-spec-test--entry-events nil))
-      (cl-letf (((symbol-function 'alert)
-                 (lambda (&rest _) (push 'notification cmdr-spec-test--entry-events))))
-        (cmdr-register-spec :name alert :probe "alert"
-                            :activate-hook #'cmdr-spec-test--activate-entry)
-        (cmdr-spec-install 'alert)
-        (provide 'alert)
-        (should-not cmdr-spec-test--entry-events)
-        (alert "First notification")
-        (should (equal (reverse cmdr-spec-test--entry-events)
-                       '(activate notification)))))))
+    (let* ((dir (make-temp-file "cmdr-string-probe-" t))
+           (file (expand-file-name "cmdr-spec-test-probe.el" dir))
+           (load-path (cons dir load-path))
+           (features (delq 'cmdr-spec-test-probe (copy-sequence features)))
+           (cmdr-spec-test--entry-events nil))
+      (unwind-protect
+          (progn
+            (with-temp-file file
+              (insert "(defun cmdr-spec-test-probe (&rest _)\n"
+                      "  (push 'notification cmdr-spec-test--entry-events))\n"
+                      "(provide 'cmdr-spec-test-probe)\n"))
+            (autoload 'cmdr-spec-test-probe file)
+            (cmdr-register-spec :name cmdr-spec-test-probe
+                                :probe "cmdr-spec-test-probe"
+                                :activate-hook #'cmdr-spec-test--activate-entry)
+            (cmdr-spec-install 'cmdr-spec-test-probe)
+            (should-not cmdr-spec-test--entry-events)
+            (cmdr-spec-test-probe "First notification")
+            (should (equal (reverse cmdr-spec-test--entry-events)
+                           '(activate notification))))
+        (cmdr-spec--stop-watching)
+        (fmakunbound 'cmdr-spec-test-probe)
+        (delete-directory dir t)))))
 
 (ert-deftest cmdr-spec-test/watch-command-skips-primitives-and-foreign-bindings ()
   "Queuing a deferred keymap feature skips C primitives and spec bindings."
