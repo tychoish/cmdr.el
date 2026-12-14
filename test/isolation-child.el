@@ -154,9 +154,11 @@ autoloaded entry point defined as an autoload."
                 (princ (format "missing autoload: %S\n" sym))
                 (setq ok nil)))
             '(cmdr-menu cmdr-dispatch cmdr-register-command cmdr-transient-insert-suffix-once
-              cmdr-mode increase-window-up frame-opacity-reset move-text-down
+              cmdr-mode cmdr-theme-mode cmdr-theme-sync-lucid-menu
+              cmdr-theme-apply-default-theme cmdr-theme-apply-font
+              increase-window-up frame-opacity-reset move-text-down
               kill-buffers-in-directory clean-kill-ring-clean save-all-buffers))
-    (when (seq-some #'featurep '(cmdr cmdr-keys cmdr-mode cmdr-macros cmdr-ops))
+    (when (seq-some #'featurep '(cmdr cmdr-keys cmdr-mode cmdr-macros cmdr-ops cmdr-theme))
       (princ "a cmdr library was loaded by its autoloads\n")
       (setq ok nil))
     (delete-directory dir t)

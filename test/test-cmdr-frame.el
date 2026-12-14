@@ -313,5 +313,42 @@
              (cmdr-frame-mode 1)
            (cmdr-frame-mode -1)))))))
 
+(ert-deftest cmdr-frame-test/lucid-menu-sync-lazy-loading ()
+  "Frame setup and theme reload sync Lucid menus lazily only when appropriate."
+  (let ((cmdr-frame-lucid-menu-colors t)
+        (cmdr-frame-tty-transparent nil)
+        (cmdr-frame-opacity nil)
+        (cmdr-frame-high-contrast-tooltips nil)
+        (orig-featurep (symbol-function 'featurep))
+        (modus-loaded nil)
+        (graphic t)
+        (win-sys 'x)
+        (sync-calls nil))
+    (cl-letf (((symbol-function 'featurep)
+               (lambda (feat &optional sub)
+                 (if (eq feat 'modus-themes)
+                     modus-loaded
+                   (funcall orig-featurep feat sub))))
+              ((symbol-function 'frame-list) (lambda () '(f1)))
+              ((symbol-function 'display-graphic-p) (lambda (&optional _) graphic))
+              ((symbol-function 'window-system) (lambda (&optional _) win-sys))
+              ((symbol-function 'cmdr-theme-sync-lucid-menu)
+               (lambda (&optional frame _force) (push frame sync-calls))))
+      ;; Modus not loaded: skips sync and does not load modus-themes.
+      (cmdr-frame--maybe-sync-lucid-menu 'f1)
+      (should-not sync-calls)
+      ;; Modus loaded, TTY or non-X11: skips sync.
+      (setq modus-loaded t
+            win-sys 'ns)
+      (cmdr-frame--maybe-sync-lucid-menu 'f1)
+      (should-not sync-calls)
+      ;; Modus loaded + X11 graphic frame: delegates with frame or nil.
+      (setq win-sys 'x)
+      (cmdr-frame--maybe-sync-lucid-menu 'f1)
+      (cmdr-frame--reapply-after-theme 'user)
+      (should (equal '(f1) sync-calls))
+      (cmdr-frame--reapply-after-theme 'modus-operandi)
+      (should (equal '(nil f1) sync-calls)))))
+
 (provide 'test-cmdr-frame)
 ;;; test-cmdr-frame.el ends here
