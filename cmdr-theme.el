@@ -146,6 +146,8 @@ Previous bindings are saved only while `cmdr-theme--active' is non-nil."
                   (status (cdr entry)))
               (if (car status)
                   (cmdr-theme--apply-setting sym (cdr status))
+                (when (and (eq sym 'fringe-mode) (fboundp 'set-fringe-mode))
+                  (set-fringe-mode nil))
                 (makunbound sym))))
           cmdr-theme--saved-settings)
   (setq cmdr-theme--saved-settings nil))

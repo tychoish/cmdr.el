@@ -12,6 +12,7 @@
 
 (defvar modus-themes-deuteranopia)
 (defvar modus-themes-common-palette-overrides)
+(defvar fringe-mode)
 
 (ert-deftest cmdr-theme-test/load-is-side-effect-free ()
   "Loading `cmdr-theme' installs no hooks and does not load `modus-themes'."
