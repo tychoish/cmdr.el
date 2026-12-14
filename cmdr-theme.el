@@ -64,7 +64,8 @@ When nil, existing user overrides are left unchanged."
 (defcustom cmdr-theme-managed-settings
   '((frame-resize-pixelwise . t)
     (frame-inhibit-implied-resize . t)
-    (jit-lock-defer-time . 0.2))
+    (jit-lock-defer-time . 0.2)
+    (fringe-mode . (4 . 4)))
   "Alist of (SYMBOL . VALUE) settings managed by `cmdr-theme-mode'."
   :type '(alist :key-type symbol :value-type sexp)
   :group 'cmdr-theme)
@@ -118,6 +119,15 @@ Values may be a number (font size), a (FAMILY . SIZE) cons, a plist
 
 ;;;; Managed variables
 
+(defun cmdr-theme--apply-setting (symbol value)
+  "Apply VALUE to managed setting SYMBOL."
+  (pcase symbol
+    ('fringe-mode
+     (if (fboundp 'set-fringe-mode)
+         (set-fringe-mode value)
+       (set-default symbol value)))
+    (_ (set-default symbol value))))
+
 (defun cmdr-theme--save-and-set (symbol value)
   "Record SYMBOL's current binding and set it to VALUE.
 Previous bindings are saved only while `cmdr-theme--active' is non-nil."
@@ -127,7 +137,7 @@ Previous bindings are saved only while `cmdr-theme--active' is non-nil."
                              (cons t (symbol-value symbol))
                            (cons nil nil)))
             cmdr-theme--saved-settings)))
-  (set symbol value))
+  (cmdr-theme--apply-setting symbol value))
 
 (defun cmdr-theme--revert-settings ()
   "Restore variables saved when `cmdr-theme-mode' was enabled."
@@ -135,7 +145,7 @@ Previous bindings are saved only while `cmdr-theme--active' is non-nil."
             (let ((sym (car entry))
                   (status (cdr entry)))
               (if (car status)
-                  (set-default sym (cdr status))
+                  (cmdr-theme--apply-setting sym (cdr status))
                 (makunbound sym))))
           cmdr-theme--saved-settings)
   (setq cmdr-theme--saved-settings nil))
