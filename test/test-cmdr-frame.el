@@ -350,5 +350,78 @@
       (cmdr-frame--reapply-after-theme 'modus-operandi)
       (should (equal '(nil f1) sync-calls)))))
 
+(ert-deftest cmdr-frame-test/silent-startup-disabled-by-default ()
+  "Silent startup defaults to disabled and leaves startup settings untouched."
+  (should-not (default-value 'cmdr-frame-silent-startup))
+  (let ((was-on (bound-and-true-p cmdr-frame-mode))
+        (cmdr-frame-silent-startup nil)
+        (cmdr-frame--saved-silent-startup nil)
+        (cmdr-frame-opacity nil)
+        (cmdr-frame-contextual-menubar nil)
+        (cmdr-frame-tty-transparent nil)
+        (cmdr-frame-buffer-predicate nil)
+        (cmdr-frame-reuse-readonly-windows nil)
+        (cmdr-frame-high-contrast-tooltips nil)
+        (cmdr-frame-lucid-menu-colors nil)
+        (initial-major-mode 'lisp-interaction-mode)
+        (initial-scratch-message "orig")
+        (inhibit-startup-screen nil))
+    (unwind-protect
+        (progn
+          (cmdr-frame-mode -1)
+          (cmdr-frame-mode 1)
+          (should (eq initial-major-mode 'lisp-interaction-mode))
+          (should (equal initial-scratch-message "orig"))
+          (should-not inhibit-startup-message)
+          (should-not (advice-member-p #'ignore 'display-startup-echo-area-message)))
+      (if was-on
+          (cmdr-frame-mode 1)
+        (cmdr-frame-mode -1)))))
+
+(ert-deftest cmdr-frame-test/silent-startup-applies-and-restores ()
+  "When enabled, silent startup applies early or via mode and restores cleanly."
+  (let ((was-on (bound-and-true-p cmdr-frame-mode))
+        (cmdr-frame-silent-startup t)
+        (cmdr-frame--saved-silent-startup nil)
+        (cmdr-frame-opacity nil)
+        (cmdr-frame-contextual-menubar nil)
+        (cmdr-frame-tty-transparent nil)
+        (cmdr-frame-buffer-predicate nil)
+        (cmdr-frame-reuse-readonly-windows nil)
+        (cmdr-frame-high-contrast-tooltips nil)
+        (cmdr-frame-lucid-menu-colors nil)
+        (orig-major (default-value 'initial-major-mode))
+        (orig-scratch (default-value 'initial-scratch-message))
+        (orig-inhibit (default-value 'inhibit-startup-screen)))
+    (unwind-protect
+        (progn
+          (set-default 'initial-major-mode 'lisp-interaction-mode)
+          (set-default 'initial-scratch-message "orig")
+          (set-default 'inhibit-startup-screen nil)
+          (advice-remove 'display-startup-echo-area-message #'ignore)
+          (cmdr-frame-mode -1)
+          ;; Early hook path before `cmdr-frame-mode' turns on:
+          (cmdr-frame-apply-silent-startup)
+          (should (eq (default-value 'initial-major-mode) 'fundamental-mode))
+          (should-not (default-value 'initial-scratch-message))
+          (should (eq (default-value 'inhibit-startup-message) t))
+          (should (advice-member-p #'ignore 'display-startup-echo-area-message))
+          ;; Enabling mode afterwards is idempotent and preserves saved originals:
+          (cmdr-frame-mode 1)
+          (should (eq (default-value 'initial-major-mode) 'fundamental-mode))
+          (cmdr-frame-mode -1)
+          (should (eq (default-value 'initial-major-mode) 'lisp-interaction-mode))
+          (should (equal (default-value 'initial-scratch-message) "orig"))
+          (should-not (default-value 'inhibit-startup-message))
+          (should-not (advice-member-p #'ignore 'display-startup-echo-area-message)))
+      (set-default 'initial-major-mode orig-major)
+      (set-default 'initial-scratch-message orig-scratch)
+      (set-default 'inhibit-startup-screen orig-inhibit)
+      (advice-remove 'display-startup-echo-area-message #'ignore)
+      (setq cmdr-frame--saved-silent-startup nil)
+      (if was-on
+          (cmdr-frame-mode 1)
+        (cmdr-frame-mode -1)))))
+
 (provide 'test-cmdr-frame)
 ;;; test-cmdr-frame.el ends here

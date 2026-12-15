@@ -65,11 +65,26 @@
   :type 'boolean
   :group 'cmdr-frame)
 
+(defcustom cmdr-frame-silent-startup nil
+  "When non-nil, configure silent startup when `cmdr-frame-mode' enables.
+Sets `initial-major-mode' to `fundamental-mode', `initial-scratch-message'
+to nil, `inhibit-startup-message' to t, and overrides
+`display-startup-echo-area-message' with `ignore'.
+
+Emacs reads these values after `after-init-hook' and before
+`emacs-startup-hook', so call `cmdr-frame-apply-silent-startup' from
+`after-init-hook' when `cmdr-frame-mode' is enabled later."
+  :type 'boolean
+  :group 'cmdr-frame)
+
 (defvar cmdr-frame--saved-tooltip-override nil
   "Cons (t . SPEC) holding saved `tooltip' `face-override-spec', or nil.")
 
 (defvar cmdr-frame--saved-system-tooltips nil
   "Alist of (VAR . VALUE) saved before disabling system tooltips.")
+
+(defvar cmdr-frame--saved-silent-startup nil
+  "Plist of silent startup state saved before applying silent startup.")
 
 ;;; Buffer home frame and frame buffer predicate
 
@@ -230,6 +245,45 @@
   (unless (eq (car theme) 'user)
     (cmdr-frame--maybe-sync-lucid-menu)))
 
+;;;###autoload
+(defun cmdr-frame-apply-silent-startup ()
+  "Apply silent startup defaults when `cmdr-frame-silent-startup' is non-nil.
+Safe to run from `after-init-hook' (at negative depth) before Emacs
+processes `*scratch*' and the startup screen, as well as from
+`cmdr-frame-mode'."
+  (when (and cmdr-frame-silent-startup
+             (not cmdr-frame--saved-silent-startup))
+    (let ((vars (seq-uniq (seq-map #'indirect-variable
+                                   '(initial-major-mode
+                                     initial-scratch-message
+                                     inhibit-startup-message))))
+          (had-advice (and (advice-member-p #'ignore
+                                            'display-startup-echo-area-message)
+                           t)))
+      (setq cmdr-frame--saved-silent-startup
+            (list :vars (seq-map (lambda (var)
+                                   (if (default-boundp var)
+                                       (list var t (default-value var))
+                                     (list var nil nil)))
+                                 vars)
+                  :advice-added (not had-advice)))
+      (set-default 'initial-major-mode 'fundamental-mode)
+      (set-default 'initial-scratch-message nil)
+      (set-default (indirect-variable 'inhibit-startup-message) t)
+      (unless had-advice
+        (advice-add 'display-startup-echo-area-message :override #'ignore)))))
+
+(defun cmdr-frame--restore-silent-startup ()
+  "Restore silent startup variables and advice saved before activation."
+  (when cmdr-frame--saved-silent-startup
+    (seq-do (pcase-lambda (`(,var ,bound ,val))
+              (if bound
+                  (set-default var val)
+                (makunbound var)))
+            (plist-get cmdr-frame--saved-silent-startup :vars))
+    (when (plist-get cmdr-frame--saved-silent-startup :advice-added)
+      (advice-remove 'display-startup-echo-area-message #'ignore))
+    (setq cmdr-frame--saved-silent-startup nil)))
 
 ;;;###autoload
 (define-minor-mode cmdr-frame-mode
@@ -238,6 +292,7 @@
   :group 'cmdr-frame
   (if cmdr-frame-mode
       (progn
+        (cmdr-frame-apply-silent-startup)
         (when cmdr-frame-reuse-readonly-windows
           (add-to-list 'display-buffer-alist cmdr-frame-readonly-display-buffer-entry))
         (when cmdr-frame-high-contrast-tooltips
@@ -248,6 +303,7 @@
         (seq-do #'cmdr-frame--setup-frame (frame-list)))
     (remove-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
+    (cmdr-frame--restore-silent-startup)
     (cmdr-frame--restore-tooltip-face)
     (cmdr-frame--restore-system-tooltips)
     (setq display-buffer-alist
