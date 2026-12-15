@@ -132,6 +132,8 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
   :probe magit-status
   :hooks ((magit-mode-hook . (cmdr-ensure-ssh-agent cmdr-magit-enable-diff-edit-hunk))
           (magit-status-mode-hook . cmdr-magit-status-setup))
+  :settings ((magit-display-buffer-function . magit-display-buffer-same-window-except-diff-v1)
+             (popper-reference-buffers . (magit-diff-mode magit-revision-mode)))
   :prefixes (("C-x g" . "magit"))
   :bindings (("C-x g s" . magit-status)
              ("C-x g f" . magit-branch)
@@ -242,6 +244,8 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
                                           stax-dashboard-mode
                                           ert-results-mode
                                           help-mode
+                                          Info-mode
+                                          Custom-mode
                                           message-mode
                                           messages-buffer-mode
                                           backtrace-mode
