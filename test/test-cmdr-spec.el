@@ -501,6 +501,33 @@
             (should (equal cmdr-spec-test--collection '(a b))))
         (cmdr-spec--revert-settings)))))
 
+(defvar cmdr-spec-test--custom-var 'initial)
+(defvar cmdr-spec-test--custom-log nil)
+
+(ert-deftest cmdr-spec-test/settings-invoke-custom-set-on-apply-and-revert ()
+  "Specs invoke `custom-set' when defined on both apply and revert."
+  (cmdr-spec-test--with-table
+    (let ((cmdr-spec-test--custom-var 'initial)
+          (cmdr-spec-test--custom-log nil)
+          (orig-custom-set (get 'cmdr-spec-test--custom-var 'custom-set)))
+      (put 'cmdr-spec-test--custom-var 'custom-set
+           (lambda (sym val)
+             (push val cmdr-spec-test--custom-log)
+             (set-default sym val)))
+      (unwind-protect
+          (progn
+            (cmdr-register-spec
+              :name test-custom-set
+              :settings ((cmdr-spec-test--custom-var . updated)))
+            (cmdr-spec-install 'test-custom-set)
+            (should (eq cmdr-spec-test--custom-var 'updated))
+            (should (equal cmdr-spec-test--custom-log '(updated)))
+            (cmdr-spec--revert-settings)
+            (should (eq cmdr-spec-test--custom-var 'initial))
+            (should (equal cmdr-spec-test--custom-log '(initial updated))))
+        (cmdr-spec--revert-settings)
+        (put 'cmdr-spec-test--custom-var 'custom-set orig-custom-set)))))
+
 (defvar cmdr-spec-test--inst-count 0)
 (defun cmdr-spec-test--inst-fn ()
   (cl-incf cmdr-spec-test--inst-count))
