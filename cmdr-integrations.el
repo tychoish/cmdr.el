@@ -381,7 +381,8 @@
   :probe sprite-list
   :hooks ((sprite-state-global-mode-hook . annotated-completing-read-setup-history)
           (sprite-state-reload-hook . cmdr-spec-discover-soon))
-  :settings ((popper-reference-buffers . (mcpkit-stats-mode logx-view-mode)))
+  :settings ((popper-reference-buffers . (mcpkit-stats-mode logx-view-mode))
+             (sprite-mode-map-prefix . ("C-c t z" . cmdr-mode-map)))
   :commands ((cmdr-spec-command :row 2
                                 :category sprite
                                 :command sprite-list

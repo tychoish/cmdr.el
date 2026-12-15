@@ -362,6 +362,7 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
   :name diff-review
   :probe diff-review-find-file
   :activate-hook #'cmdr-diff-review--activate
+  :settings ((diff-review-command-prefix . "C-c -"))
   :bindings (("C-x g v" . magit-dash-review-select))
   :keymap-bindings
   ((diff-review diff-review-file-command-map

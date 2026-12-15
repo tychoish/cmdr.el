@@ -43,6 +43,9 @@
     (should (member 'messages-buffer-mode popper-reference-buffers))
     (should (member 'grep-mode popper-reference-buffers))
     (should (member 'occur-mode popper-reference-buffers))
+    (should (eq magit-display-buffer-function
+                'magit-display-buffer-same-window-except-diff-v1))
+    (should (equal diff-review-command-prefix "C-c -"))
     (should (eq ediff-window-setup-function 'ediff-setup-windows-plain))
     (should (eq ediff-split-window-function 'split-window-horizontally))))
 
@@ -91,16 +94,32 @@
 
 (defvar diff-review-file-command-map nil)
 (defvar diff-review-mode-map nil)
+(defvar diff-review-file-mode-map nil)
+(defvar diff-review-command-prefix)
+(defvar sprite-mode-map-prefix)
+(defvar magit-display-buffer-function)
 
 (ert-deftest cmdr-ecosystem-test/diff-review-keymap-bindings ()
   (let ((cmdr-mode-map (make-sparse-keymap))
         (diff-review-file-command-map (make-sparse-keymap))
         (diff-review-mode-map (make-sparse-keymap))
+        (diff-review-file-mode-map (make-sparse-keymap))
+        (diff-review-command-prefix "C-c _")
+        (orig-custom-set (get 'diff-review-command-prefix 'custom-set))
         (features features))
+    (put 'diff-review-command-prefix 'custom-set
+         (lambda (symbol value)
+           (set-default symbol value)
+           (setcdr diff-review-file-mode-map nil)
+           (when value
+             (keymap-set diff-review-file-mode-map value diff-review-file-command-map))))
     (unwind-protect
         (progn
           (provide 'diff-review)
           (cmdr-spec-install 'diff-review)
+          (should (equal diff-review-command-prefix "C-c -"))
+          (should (eq (keymap-lookup diff-review-file-mode-map "C-c - e")
+                      #'magit-dash-review-send-to-agent))
           (should (eq (keymap-lookup diff-review-file-command-map "e") #'magit-dash-review-send-to-agent))
           (should (eq (keymap-lookup diff-review-file-command-map "h") #'magit-dash-review-stage-hitl))
           (should (eq (keymap-lookup diff-review-file-command-map "k") #'magit-dash-review-critique-hunk))
@@ -113,8 +132,18 @@
           (should (eq (keymap-lookup diff-review-mode-map "s") #'magit-dash-review-submit))
           (should (eq (keymap-lookup diff-review-mode-map "y") #'magit-dash-review-sync))
           (should (eq (keymap-lookup diff-review-mode-map "b") #'magit-dash-review-open-backend)))
+      (put 'diff-review-command-prefix 'custom-set orig-custom-set)
       (when (bound-and-true-p diff-review-magit-mode)
         (diff-review-magit-mode -1)))))
+
+(ert-deftest cmdr-ecosystem-test/sprite-spec-manages-prefix ()
+  "The sprite spec sets `sprite-mode-map-prefix' on installation."
+  (require 'cmdr-integrations)
+  (let ((spec (cmdr-spec-get 'sprite))
+        (sprite-mode-map-prefix nil))
+    (should spec)
+    (cmdr-spec--apply-settings (cmdr-spec-settings spec))
+    (should (equal sprite-mode-map-prefix '("C-c t z" . cmdr-mode-map)))))
 
 (ert-deftest cmdr-ecosystem-test/grepx-spec-registered ()
   "The grepx spec is registered with deferred keymap and activate hook."
