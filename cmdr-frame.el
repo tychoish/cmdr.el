@@ -65,6 +65,23 @@
   :type 'boolean
   :group 'cmdr-frame)
 
+(defcustom cmdr-frame-managed-settings
+  '((window-sides-vertical . t)
+    (cursor-in-non-selected-windows . nil)
+    (ring-bell-function . ignore))
+  "Alist of `(SYMBOL . VALUE)' settings managed by `cmdr-frame-mode'."
+  :type '(alist :key-type symbol :value-type sexp)
+  :group 'cmdr-frame)
+
+(defcustom cmdr-frame-term-file-aliases
+  '(("alacritty" . "xterm")
+    ("ghostty" . "xterm-ghostty"))
+  "Alist of `(TERM . ALIAS)' entries merged into `term-file-aliases'.
+Applied when `cmdr-frame-mode' is enabled and restored when disabled.
+Set to nil to leave `term-file-aliases' untouched."
+  :type '(alist :key-type string :value-type string)
+  :group 'cmdr-frame)
+
 (defcustom cmdr-frame-silent-startup nil
   "When non-nil, configure silent startup when `cmdr-frame-mode' enables.
 Sets `initial-major-mode' to `fundamental-mode', `initial-scratch-message'
@@ -85,6 +102,12 @@ Emacs reads these values after `after-init-hook' and before
 
 (defvar cmdr-frame--saved-silent-startup nil
   "Plist of silent startup state saved before applying silent startup.")
+
+(defvar cmdr-frame--saved-settings nil
+  "Alist of `(SYMBOL . (BOUNDP . VALUE))' saved by `cmdr-frame--apply-settings'.")
+
+(defvar cmdr-frame--saved-term-file-aliases nil
+  "Saved `(BOUNDP . ALIST)' state of `term-file-aliases', or nil.")
 
 ;;; Buffer home frame and frame buffer predicate
 
@@ -285,6 +308,54 @@ processes `*scratch*' and the startup screen, as well as from
       (advice-remove 'display-startup-echo-area-message #'ignore))
     (setq cmdr-frame--saved-silent-startup nil)))
 
+(defun cmdr-frame--apply-settings ()
+  "Save default values and apply `cmdr-frame-managed-settings'."
+  (unless cmdr-frame--saved-settings
+    (setq cmdr-frame--saved-settings
+          (seq-map (lambda (entry)
+                     (let ((sym (car entry)))
+                       (cons sym (if (default-boundp sym)
+                                     (cons t (default-value sym))
+                                   (cons nil nil)))))
+                   cmdr-frame-managed-settings))
+    (seq-do (lambda (entry)
+              (set-default (car entry) (cdr entry)))
+            cmdr-frame-managed-settings)))
+
+(defun cmdr-frame--restore-settings ()
+  "Restore settings saved by `cmdr-frame--apply-settings'."
+  (when cmdr-frame--saved-settings
+    (seq-do (lambda (entry)
+              (let ((sym (car entry))
+                    (status (cdr entry)))
+                (if (car status)
+                    (set-default sym (cdr status))
+                  (makunbound sym))))
+            cmdr-frame--saved-settings)
+    (setq cmdr-frame--saved-settings nil)))
+
+(defun cmdr-frame--apply-term-file-aliases ()
+  "Merge `cmdr-frame-term-file-aliases' into `term-file-aliases'."
+  (when (and cmdr-frame-term-file-aliases
+             (not cmdr-frame--saved-term-file-aliases))
+    (setq cmdr-frame--saved-term-file-aliases
+          (if (default-boundp 'term-file-aliases)
+              (cons t (copy-alist (default-value 'term-file-aliases)))
+            (cons nil nil)))
+    (unless (default-boundp 'term-file-aliases)
+      (set-default 'term-file-aliases nil))
+    (seq-do (lambda (entry)
+              (add-to-list 'term-file-aliases entry))
+            cmdr-frame-term-file-aliases)))
+
+(defun cmdr-frame--restore-term-file-aliases ()
+  "Restore `term-file-aliases' saved before `cmdr-frame-mode' enabled."
+  (when cmdr-frame--saved-term-file-aliases
+    (if (car cmdr-frame--saved-term-file-aliases)
+        (set-default 'term-file-aliases (cdr cmdr-frame--saved-term-file-aliases))
+      (makunbound 'term-file-aliases))
+    (setq cmdr-frame--saved-term-file-aliases nil)))
+
 ;;;###autoload
 (define-minor-mode cmdr-frame-mode
   "Global minor mode managing frame transparency, buffer navigation, and display."
@@ -293,6 +364,8 @@ processes `*scratch*' and the startup screen, as well as from
   (if cmdr-frame-mode
       (progn
         (cmdr-frame-apply-silent-startup)
+        (cmdr-frame--apply-settings)
+        (cmdr-frame--apply-term-file-aliases)
         (when cmdr-frame-reuse-readonly-windows
           (add-to-list 'display-buffer-alist cmdr-frame-readonly-display-buffer-entry))
         (when cmdr-frame-high-contrast-tooltips
@@ -303,6 +376,8 @@ processes `*scratch*' and the startup screen, as well as from
         (seq-do #'cmdr-frame--setup-frame (frame-list)))
     (remove-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
+    (cmdr-frame--restore-term-file-aliases)
+    (cmdr-frame--restore-settings)
     (cmdr-frame--restore-silent-startup)
     (cmdr-frame--restore-tooltip-face)
     (cmdr-frame--restore-system-tooltips)
