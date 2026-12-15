@@ -30,6 +30,7 @@
 (declare-function sprite-instance-name "sprite" ())
 (declare-function sprite-system-name "sprite" ())
 
+(defvar cmdr-theme-mode)
 (defvar modus-themes-deuteranopia)
 (defvar modus-themes-common-palette-overrides)
 (defvar sprite-cli-instance-id)
