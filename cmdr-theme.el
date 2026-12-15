@@ -65,7 +65,8 @@ When nil, existing user overrides are left unchanged."
   '((frame-resize-pixelwise . t)
     (frame-inhibit-implied-resize . t)
     (jit-lock-defer-time . 0.2)
-    (fringe-mode . (4 . 4)))
+    (fringe-mode . (4 . 4))
+    (emojify-display-style . unicode))
   "Alist of (SYMBOL . VALUE) settings managed by `cmdr-theme-mode'."
   :type '(alist :key-type symbol :value-type sexp)
   :group 'cmdr-theme)

@@ -13,6 +13,7 @@
 (defvar modus-themes-deuteranopia)
 (defvar modus-themes-common-palette-overrides)
 (defvar fringe-mode)
+(defvar emojify-display-style)
 
 (ert-deftest cmdr-theme-test/load-is-side-effect-free ()
   "Loading `cmdr-theme' installs no hooks and does not load `modus-themes'."
@@ -267,6 +268,31 @@
           (should-not (memq #'cmdr-theme--after-enable-theme enable-theme-functions)))
       (when (boundp 'cmdr-theme-test--unbound-var)
         (makunbound 'cmdr-theme-test--unbound-var))
+      (if was-on
+          (cmdr-theme-mode 1)
+        (cmdr-theme-mode -1)))))
+
+(ert-deftest cmdr-theme-test/default-managed-settings-include-emojify ()
+  "Default `cmdr-theme-managed-settings' sets `emojify-display-style' to unicode."
+  (should (eq (alist-get 'emojify-display-style cmdr-theme-managed-settings)
+              'unicode))
+  (let ((was-on (bound-and-true-p cmdr-theme-mode))
+        (cmdr-theme--active nil)
+        (cmdr-theme--saved-settings nil)
+        (cmdr-theme--synced-xresources nil)
+        (cmdr-theme-default-theme nil)
+        (cmdr-theme-default-font nil)
+        (cmdr-theme-font-mappings nil)
+        (cmdr-theme-lucid-menu-colors nil)
+        (emojify-display-style 'image)
+        (cmdr-theme-managed-settings '((emojify-display-style . unicode))))
+    (unwind-protect
+        (progn
+          (cmdr-theme-mode -1)
+          (cmdr-theme-mode 1)
+          (should (eq emojify-display-style 'unicode))
+          (cmdr-theme-mode -1)
+          (should (eq emojify-display-style 'image)))
       (if was-on
           (cmdr-theme-mode 1)
         (cmdr-theme-mode -1)))))
