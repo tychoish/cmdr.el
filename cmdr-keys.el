@@ -89,12 +89,13 @@ a non-prefix command, or when SEQ itself is currently a prefix."
   (let* ((events (cmdr-keys--events seq))
          (last-idx (1- (length events)))
          (parent (cmdr-keys--descend map events seq last-idx))
+         (last-event (vector (aref events last-idx)))
          (target-is-map (or (keymapp command)
                             (and (consp command) (stringp (car command)) (keymapp (cdr command))))))
     (when (and (not target-is-map)
-               (keymapp (lookup-key parent (vector (aref events last-idx)))))
+               (keymapp (lookup-key parent last-event)))
       (user-error "Key sequence %s is a prefix in the map" seq))
-    (keymap-set map seq command)))
+    (define-key parent last-event command)))
 
 (provide 'cmdr-keys)
 ;;; cmdr-keys.el ends here

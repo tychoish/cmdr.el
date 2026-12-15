@@ -28,9 +28,10 @@
 (require 'seq)
 (require 'subr-x)
 (require 'cmdr-keys)
-(require 'cmdr-macros)
-(require 'cmdr-cycle)
+(eval-when-compile (require 'cmdr-macros))
 
+(declare-function cmdr--deferred-keymap-activate "cmdr-macros")
+(declare-function cmdr-register-cycle-group "cmdr-cycle")
 (declare-function annotated-completing-read "annotated-completing-read")
 (declare-function cmdr-register-command "cmdr")
 (declare-function cmdr-transient-insert-suffix-once "cmdr")
@@ -341,40 +342,36 @@ FEATURE is loaded."
 
 (defun cmdr-spec--put (spec)
   "Add SPEC to `cmdr-spec-table', replacing a same-named spec in place."
-  (cmdr-spec-remove-hooks (cmdr-spec-name spec))
-  (cmdr-spec--unwatch-commands (cmdr-spec-name spec))
-  (let ((old (seq-find (lambda (s) (eq (cmdr-spec-name s) (cmdr-spec-name spec))) cmdr-spec-table)))
-    (when old
-      (let ((inst-hook (cmdr-spec--install-hook-name (cmdr-spec-name old)))
-            (act-hook (cmdr-spec--activate-hook-name (cmdr-spec-name old))))
+  (let* ((name (cmdr-spec-name spec))
+         (old (seq-find (lambda (s) (eq (cmdr-spec-name s) name)) cmdr-spec-table)))
+    (if (not old)
+        (setq cmdr-spec-table (append cmdr-spec-table (list spec)))
+      (cmdr-spec-remove-hooks name)
+      (cmdr-spec--unwatch-commands name)
+      (let ((inst-hook (cmdr-spec--install-hook-name name))
+            (act-hook (cmdr-spec--activate-hook-name name)))
         (dolist (fn (ignore-errors (cmdr-spec-install-hook old)))
           (remove-hook inst-hook fn))
         (dolist (fn (ignore-errors (cmdr-spec-activate-hook old)))
-          (remove-hook act-hook fn)))))
-  (map-delete cmdr-spec--activated (cmdr-spec-name spec))
-  (map-delete cmdr-spec--pending-resources (cmdr-spec-name spec))
-  (dolist (feature (map-keys cmdr-spec--pending-by-feature))
-    (let ((remaining (delq (cmdr-spec-name spec)
-                           (map-elt cmdr-spec--pending-by-feature feature))))
-      (if remaining
-          (map-put! cmdr-spec--pending-by-feature feature remaining)
-        (map-delete cmdr-spec--pending-by-feature feature)
-        (cmdr-spec--unwatch-feature feature))))
-  (setq cmdr-spec--pending
-        (seq-remove (lambda (old) (eq (cmdr-spec-name old) (cmdr-spec-name spec)))
-                    cmdr-spec--pending))
-  (when (and (map-empty-p cmdr-spec--pending-by-feature)
-             (map-empty-p cmdr-spec--pending-resources))
-    (cmdr-spec--stop-watching))
-  (setq cmdr-spec-table
-        (if (seq-find (lambda (s) (eq (cmdr-spec-name s) (cmdr-spec-name spec))) cmdr-spec-table)
-            (seq-map (lambda (s)
-                       (if (eq (cmdr-spec-name s) (cmdr-spec-name spec))
-                           spec
-                         s))
-                     cmdr-spec-table)
-          (append cmdr-spec-table (list spec))))
-  spec)
+          (remove-hook act-hook fn)))
+      (map-delete cmdr-spec--activated name)
+      (map-delete cmdr-spec--pending-resources name)
+      (dolist (feature (map-keys cmdr-spec--pending-by-feature))
+        (let ((remaining (delq name (map-elt cmdr-spec--pending-by-feature feature))))
+          (if remaining
+              (map-put! cmdr-spec--pending-by-feature feature remaining)
+            (map-delete cmdr-spec--pending-by-feature feature)
+            (cmdr-spec--unwatch-feature feature))))
+      (setq cmdr-spec--pending
+            (seq-remove (lambda (item) (eq (cmdr-spec-name item) name))
+                        cmdr-spec--pending))
+      (when (and (map-empty-p cmdr-spec--pending-by-feature)
+                 (map-empty-p cmdr-spec--pending-resources))
+        (cmdr-spec--stop-watching))
+      (setq cmdr-spec-table
+            (seq-map (lambda (s) (if (eq (cmdr-spec-name s) name) spec s))
+                     cmdr-spec-table)))
+    spec))
 
 ;;;###autoload
 (defun cmdr-spec-remove-hooks (&optional name)
@@ -500,6 +497,7 @@ Return non-nil if applied, nil otherwise."
 
 (defun cmdr-spec--install-cycle-group (group)
   "Register cycle group plist GROUP via `cmdr-register-cycle-group'."
+  (require 'cmdr-cycle)
   (cmdr-register-cycle-group
    :name (plist-get group :name)
    :label (plist-get group :label)
@@ -752,6 +750,9 @@ Use RESOLVED-FEATURE when the caller has already resolved it."
                             (cons library (map-elt cmdr-spec--loaded-autoloads name))))))
             (ensure-list (cmdr-spec-autoloads spec)))))
 
+(defvar cmdr-spec--defer-refresh nil
+  "When non-nil, `cmdr-spec-install' skips `cmdr-spec-refresh'.")
+
 ;;;###autoload
 (defun cmdr-spec-install (name)
   "Install the spec called NAME into `cmdr-mode-map', ignoring its probe.
@@ -795,7 +796,8 @@ Installing again is idempotent."
         (cmdr-spec--queue-feature feature name))
       (cmdr-spec--activate-spec name nil feature))
     (map-put! cmdr-spec--installed name spec)
-    (cmdr-spec-refresh)
+    (unless cmdr-spec--defer-refresh
+      (cmdr-spec-refresh))
     spec))
 
 ;;;###autoload
@@ -823,19 +825,21 @@ Use `cmdr-spec-reload' to explicitly reinstall existing specs."
   (interactive)
   (seq-do #'require cmdr-spec-libraries)
   (setq cmdr-spec-skipped nil)
-  (seq-do (lambda (spec)
-            (if-let* ((reason (cmdr-spec--skip-reason spec)))
-                (push (cons (cmdr-spec-name spec) reason) cmdr-spec-skipped)
-              (condition-case err
-                  (if (eq spec (map-elt cmdr-spec--installed
-                                       (cmdr-spec-name spec)))
-                      (progn
-                        (cmdr-spec--load-autoloads spec)
-                        (cmdr-spec--install-hooks spec)
-                        (cmdr-spec--activate-spec (cmdr-spec-name spec)))
-                    (cmdr-spec-install (cmdr-spec-name spec)))
-                (error (cmdr-spec--record-failure spec "install" err)))))
-          cmdr-spec-table)
+  (let ((cmdr-spec--defer-refresh t))
+    (seq-do (lambda (spec)
+              (if-let* ((reason (cmdr-spec--skip-reason spec)))
+                  (push (cons (cmdr-spec-name spec) reason) cmdr-spec-skipped)
+                (condition-case err
+                    (if (eq spec (map-elt cmdr-spec--installed
+                                         (cmdr-spec-name spec)))
+                        (progn
+                          (cmdr-spec--load-autoloads spec)
+                          (cmdr-spec--install-hooks spec)
+                          (cmdr-spec--activate-spec (cmdr-spec-name spec)))
+                      (cmdr-spec-install (cmdr-spec-name spec)))
+                  (error (cmdr-spec--record-failure spec "install" err)))))
+            cmdr-spec-table))
+  (cmdr-spec-refresh)
   (setq cmdr-spec-skipped (nreverse cmdr-spec-skipped)))
 
 (defun cmdr-spec--key-key (key)

@@ -17,9 +17,10 @@
 ;;; Code:
 
 (require 'cmdr-spec)
-(require 'cmdr-macros)
+(eval-when-compile (require 'cmdr-macros))
 
 (autoload 'cmdr-enable-modes "cmdr-ops")
+(declare-function cmdr-cycle-buffer-displayed-elsewhere-p "cmdr-cycle")
 
 (defun cmdr-agent-shell-setup ()
   "Enable available Agent Shell buffer integrations explicitly."

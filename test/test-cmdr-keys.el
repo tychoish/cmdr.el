@@ -271,8 +271,9 @@
           (should (equal before global-map)))
       (cmdr-mode (if was-on 1 -1)))))
 
-(ert-deftest cmdr-keys-test/which-key-required ()
-  (should (featurep 'which-key)))
+(ert-deftest cmdr-keys-test/which-key-not-eagerly-required ()
+  "Loading `cmdr-mode' defers `which-key' via autoloads."
+  (should (fboundp 'which-key-mode)))
 
 (ert-deftest cmdr-mode-test/which-key-hook-installed-and-removed ()
   "Enabling cmdr-mode installs which-key hook; disabling removes it."

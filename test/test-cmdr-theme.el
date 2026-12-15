@@ -297,5 +297,43 @@
           (cmdr-theme-mode 1)
         (cmdr-theme-mode -1)))))
 
+(ert-deftest cmdr-theme-test/defers-default-theme-in-frameless-daemon ()
+  "In a frameless daemon, `cmdr-theme-mode' defers default theme until first frame."
+  (let ((was-on (bound-and-true-p cmdr-theme-mode))
+        (cmdr-theme--active nil)
+        (cmdr-theme--saved-settings nil)
+        (cmdr-theme--synced-xresources nil)
+        (cmdr-theme-default-theme 'modus-operandi)
+        (cmdr-theme-defer-in-daemon t)
+        (cmdr-theme-default-font nil)
+        (cmdr-theme-font-mappings nil)
+        (cmdr-theme-lucid-menu-colors nil)
+        (cmdr-theme-managed-settings nil)
+        (after-make-frame-functions nil)
+        (enable-theme-functions nil)
+        (applied 0))
+    (cl-letf (((symbol-function 'daemonp) (lambda () t))
+              ((symbol-function 'frame-list) (lambda () '(initial-frame)))
+              ((symbol-function 'cmdr-theme-apply-default-theme)
+               (lambda () (setq applied (1+ applied)))))
+      (unwind-protect
+          (progn
+            (let ((cmdr-theme-mode nil))
+              (cmdr-theme-mode 1)
+              (should (= applied 0))
+              (should (memq #'cmdr-theme--apply-default-theme-on-frame
+                            after-make-frame-functions))
+              (run-hook-with-args 'after-make-frame-functions (selected-frame))
+              (should (= applied 1))
+              (should-not (memq #'cmdr-theme--apply-default-theme-on-frame
+                                after-make-frame-functions))
+              (cmdr-theme-mode -1)
+              (cmdr-theme-mode 1)
+              (cmdr-theme-mode -1)
+              (should-not (memq #'cmdr-theme--apply-default-theme-on-frame
+                                after-make-frame-functions))))
+        (when was-on
+          (cmdr-theme-mode 1))))))
+
 (provide 'test-cmdr-theme)
 ;;; test-cmdr-theme.el ends here

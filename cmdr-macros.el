@@ -87,6 +87,7 @@ labeled KEY-ALIAS."
                        (cons ,(or key-alias (format "%s-commands" prefix))
                              #',user-command-symbol))))))
 
+;;;###autoload
 (defun cmdr--deferred-keymap-activate (map key package keymap-symbol name stand-in)
   "Load PACKAGE for the deferred binding of KEY in MAP, then replay the keys.
 KEYMAP-SYMBOL must hold a keymap once PACKAGE loads; otherwise signal a
@@ -132,6 +133,8 @@ Returns the stand-in command."
        (setq ,stand-in
              (lambda ()
                (interactive)
+               (unless (fboundp 'cmdr--deferred-keymap-activate)
+                 (require 'cmdr-macros))
                (cmdr--deferred-keymap-activate
                 ,map-var ,key-var ,package-var ,symbol-var ,name-var ,stand-in)))
        (keymap-set ,map-var ,key-var (cons ,name-var ,stand-in))

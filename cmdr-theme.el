@@ -20,10 +20,8 @@
 
 ;;; Code:
 
-(require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
-(require 'cmdr-ops)
 
 (declare-function modus-themes-get-current-theme "modus-themes" ())
 (declare-function modus-themes-get-color-value "modus-themes"
@@ -73,6 +71,13 @@ When nil, existing user overrides are left unchanged."
 
 (defcustom cmdr-theme-lucid-menu-colors t
   "When non-nil, sync Lucid menu Xresources with the active Modus palette."
+  :type 'boolean
+  :group 'cmdr-theme)
+
+(defcustom cmdr-theme-defer-in-daemon t
+  "When non-nil, defer applying `cmdr-theme-default-theme' in daemon mode.
+When enabled in a daemon that has no client frames yet, applying the
+default theme waits until the first frame is created."
   :type 'boolean
   :group 'cmdr-theme)
 
@@ -324,7 +329,7 @@ Modus theme.  When `cmdr-theme-default-theme' is nil, do nothing."
                            '(bg-mode-line-active fg-mode-line-active
                              bg-hover fg-main fg-dim blue-intense
                              bg-dim))))
-      (when (cl-every #'stringp colors)
+      (when (seq-every-p #'stringp colors)
         (pcase-let ((`(,mb-bg ,mb-fg ,hover-bg ,fg ,dim ,blue ,pop-bg) colors))
           (format
            "Emacs*menubar*background: %s
@@ -395,6 +400,17 @@ the display is unchanged."
 
 ;;;; Mode hooks and lifecycle
 
+(defun cmdr-theme--daemon-without-frame-p ()
+  "Return non-nil when running in a daemon with only the initial frame."
+  (and (daemonp) (not (cdr (frame-list)))))
+
+(defun cmdr-theme--apply-default-theme-on-frame (&optional _frame)
+  "Apply `cmdr-theme-default-theme' once when the first frame is created."
+  (remove-hook 'after-make-frame-functions
+               #'cmdr-theme--apply-default-theme-on-frame)
+  (when cmdr-theme-mode
+    (cmdr-theme-apply-default-theme)))
+
 (defun cmdr-theme--setup-frame (frame)
   "Apply `cmdr-theme' font and Lucid menu colors to FRAME."
   (when (display-graphic-p frame)
@@ -423,7 +439,11 @@ the display is unchanged."
                   cmdr-theme-managed-settings)
           (add-hook 'after-make-frame-functions #'cmdr-theme--setup-frame)
           (add-hook 'enable-theme-functions #'cmdr-theme--after-enable-theme)
-          (cmdr-theme-apply-default-theme)
+          (if (and cmdr-theme-defer-in-daemon
+                   (cmdr-theme--daemon-without-frame-p))
+              (add-hook 'after-make-frame-functions
+                        #'cmdr-theme--apply-default-theme-on-frame -10)
+            (cmdr-theme-apply-default-theme))
           (cmdr-theme-apply-font)
           (when cmdr-theme-lucid-menu-colors
             (cmdr-theme-sync-lucid-menu)))
@@ -431,6 +451,8 @@ the display is unchanged."
        (cmdr-theme-mode -1)
        (signal (car err) (cdr err)))))
    ((and (not cmdr-theme-mode) cmdr-theme--active)
+    (remove-hook 'after-make-frame-functions
+                 #'cmdr-theme--apply-default-theme-on-frame)
     (remove-hook 'after-make-frame-functions #'cmdr-theme--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-theme--after-enable-theme)
     (cmdr-theme--revert-settings)

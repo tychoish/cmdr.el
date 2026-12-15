@@ -14,7 +14,7 @@
 ;;; Code:
 
 (require 'cmdr-spec)
-(require 'cmdr-macros)
+(eval-when-compile (require 'cmdr-macros))
 
 (autoload 'set-up-ssh-agent "cmdr-ops" nil t)
 (autoload 'cmdr-enable-modes "cmdr-ops")
