@@ -268,6 +268,141 @@
       (should (cmdr-theme-sync-lucid-menu))
       (should (= (length started) 2)))))
 
+;;;; Compiled theme
+
+(defmacro cmdr-theme-test--with-source-theme (&rest body)
+  "Run BODY with a defined `cmdr-test-src' theme and a temporary directory."
+  (declare (indent 0))
+  `(let* ((cmdr-theme-compile-directory
+           (file-name-as-directory (make-temp-file "cmdr-theme-test-" t)))
+          (cmdr-theme-default-theme 'cmdr-test-src)
+          (cmdr-theme-modus-deuteranopia t)
+          (cmdr-theme-modus-palette-overrides nil)
+          (cmdr-theme-compile t)
+          (custom-enabled-themes nil)
+          (custom-known-themes custom-known-themes)
+          (compiled (cmdr-theme--compiled-name 'cmdr-test-src)))
+     (deftheme cmdr-test-src "Test source theme.")
+     (custom-theme-set-faces 'cmdr-test-src
+                             '(cmdr-test-face ((t :foreground "#123456" :weight bold))))
+     (custom-theme-set-variables 'cmdr-test-src
+                                 '(cmdr-test-var (list 1 'two "three")))
+     (provide-theme 'cmdr-test-src)
+     (unwind-protect
+         (cl-letf (((symbol-function 'cmdr-theme--build-theme) #'ignore)
+                   ((symbol-function 'cmdr-theme--lucid-xresources)
+                    (lambda (_theme) "Emacs*menubar*background: #123456\n")))
+           ,@body)
+       (ignore-errors (disable-theme compiled))
+       (put compiled 'theme-settings nil)
+       (delete-directory cmdr-theme-compile-directory t))))
+
+(ert-deftest cmdr-theme-test/compile-directory-defaults-to-state-dir ()
+  "The default directory is `state/' under `user-emacs-directory'."
+  (should (equal (file-name-as-directory (default-value 'cmdr-theme-compile-directory))
+                 (expand-file-name "state/" user-emacs-directory))))
+
+(ert-deftest cmdr-theme-test/compile-writes-literal-compiled-theme ()
+  "The compiled theme is a byte-compiled file of literal specs, no Modus."
+  (cmdr-theme-test--with-source-theme
+    (let ((elc (cmdr-theme-compile-theme)))
+      (should (equal elc (cmdr-theme--compiled-file 'cmdr-test-src t)))
+      (should (file-exists-p elc))
+      (should (file-exists-p (cmdr-theme--compiled-file 'cmdr-test-src)))
+      (should-not (directory-files cmdr-theme-compile-directory nil "\\`\\.build-"))
+      (with-temp-buffer
+        (insert-file-contents (cmdr-theme--compiled-file 'cmdr-test-src))
+        (should (string-match-p "#123456" (buffer-string)))
+        (should-not (string-match-p "modus" (buffer-string)))))))
+
+(ert-deftest cmdr-theme-test/compiled-theme-roundtrips-and-carries-xresources ()
+  "Loading the compiled copy reproduces the settings and the Xresources."
+  (cmdr-theme-test--with-source-theme
+    (cmdr-theme-compile-theme)
+    (should (cmdr-theme--load-compiled 'cmdr-test-src))
+    (should (memq compiled custom-enabled-themes))
+    (should (equal (cadr (assq compiled (get 'cmdr-test-face 'theme-face)))
+                   '((t :foreground "#123456" :weight bold))))
+    (should (equal (nth 3 (seq-find (lambda (entry) (eq (nth 1 entry) 'cmdr-test-var))
+                                    (get compiled 'theme-settings)))
+                   '(list 1 'two "three")))
+    (should (equal (cmdr-theme--lucid-payload)
+                   "Emacs*menubar*background: #123456\n"))))
+
+(ert-deftest cmdr-theme-test/compiled-theme-rejects-stale-or-missing ()
+  "A missing copy, or one whose key changed, is not loaded."
+  (cmdr-theme-test--with-source-theme
+    (should-not (cmdr-theme--load-compiled 'cmdr-test-src))
+    (cmdr-theme-compile-theme)
+    (let ((cmdr-theme-modus-deuteranopia nil))
+      (should-not (cmdr-theme--load-compiled 'cmdr-test-src)))
+    (should-not (memq compiled custom-enabled-themes))
+    (should-not (memq compiled custom-known-themes))))
+
+(ert-deftest cmdr-theme-test/apply-default-theme-prefers-compiled ()
+  "A fresh compiled copy skips the build; a missing one builds and schedules."
+  (cmdr-theme-test--with-source-theme
+    (let ((built nil)
+          (scheduled nil))
+      (cl-letf (((symbol-function 'cmdr-theme--build-theme)
+                 (lambda (_theme) (setq built t)))
+                ((symbol-function 'cmdr-theme--schedule-compile)
+                 (lambda () (setq scheduled t))))
+        (cmdr-theme-apply-default-theme)
+        (should built)
+        (should scheduled)
+        (cmdr-theme-compile-theme)
+        (setq built nil
+              scheduled nil)
+        (cmdr-theme-apply-default-theme)
+        (should-not built)
+        (should-not scheduled)
+        (should (memq compiled custom-enabled-themes))))))
+
+(ert-deftest cmdr-theme-test/apply-default-theme-ignores-compiled-when-off ()
+  "Without `cmdr-theme-compile' the theme is built and nothing is scheduled."
+  (cmdr-theme-test--with-source-theme
+    (cmdr-theme-compile-theme)
+    (let ((built nil)
+          (scheduled nil)
+          (cmdr-theme-compile nil))
+      (cl-letf (((symbol-function 'cmdr-theme--build-theme)
+                 (lambda (_theme) (setq built t)))
+                ((symbol-function 'cmdr-theme--schedule-compile)
+                 (lambda () (setq scheduled t))))
+        (cmdr-theme-apply-default-theme)
+        (should built)
+        (should-not scheduled)))))
+
+(ert-deftest cmdr-theme-test/lucid-sync-uses-compiled-payload-without-modus ()
+  "A compiled theme's payload is merged although `modus-themes' is not loaded."
+  (let ((cmdr-theme-lucid-menu-colors t)
+        (cmdr-theme-lucid-xrdb-mode 'sync)
+        (cmdr-theme--synced-xresources nil)
+        (custom-enabled-themes '(cmdr-compiled-test))
+        (orig-featurep (symbol-function 'featurep))
+        (merged nil))
+    (put 'cmdr-compiled-test 'cmdr-theme-xresources "Emacs*x: 1\n")
+    (unwind-protect
+        (cl-letf (((symbol-function 'cmdr-theme--toolkit) (lambda () 'lucid))
+                  ((symbol-function 'featurep)
+                   (lambda (feat &optional sub)
+                     (and (not (eq feat 'modus-themes))
+                          (funcall orig-featurep feat sub))))
+                  ((symbol-function 'frame-list) (lambda () '(x11-frame)))
+                  ((symbol-function 'frame-live-p) (lambda (f) (eq f 'x11-frame)))
+                  ((symbol-function 'display-graphic-p) (lambda (f) (eq f 'x11-frame)))
+                  ((symbol-function 'window-system) (lambda (_f) 'x))
+                  ((symbol-function 'frame-parameter) (lambda (&rest _) ":1"))
+                  ((symbol-function 'executable-find) (lambda (_) "/usr/bin/xrdb"))
+                  ((symbol-function 'call-process-region)
+                   (lambda (start end &rest _)
+                     (setq merged (buffer-substring-no-properties start end))
+                     0)))
+          (should (cmdr-theme-sync-lucid-menu))
+          (should (equal merged "Emacs*x: 1\n")))
+      (put 'cmdr-compiled-test 'cmdr-theme-xresources nil))))
+
 (ert-deftest cmdr-theme-test/mode-lifecycle-applies-and-reverts ()
   "Enabling `cmdr-theme-mode' applies settings and hooks; disabling reverts them."
   (let ((was-on (bound-and-true-p cmdr-theme-mode))
