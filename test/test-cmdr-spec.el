@@ -3,6 +3,7 @@
 ;;; Code:
 (require 'ert)
 (require 'cmdr-spec)
+(require 'cmdr-cycle)
 (require 'cmdr)
 (require 'cmdr-defaults)
 (require 'cmdr-ecosystem)
@@ -956,7 +957,7 @@
         (cmdr-cycle-groups nil)
         (cmdr-cycle--buffers nil)
         (cmdr-cycle--group nil))
-    (dolist (spec-name '(denote denote-sequence magit-dash org-agenda agent-shell))
+    (dolist (spec-name '(denote denote-sequence magit-dash org-agenda agent-shell stax))
       (cmdr-spec-install spec-name))
     (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'denote-dash))
                    '(denote-dash-mode)))
@@ -969,7 +970,16 @@
                    '(org-agenda-mode)))
     (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'agent-shell))
                    '(agent-shell-mode agent-shell-viewport-view-mode
-                     agent-shell-viewport-edit-mode)))))
+                     agent-shell-viewport-edit-mode)))
+    (should (equal (cmdr-cycle-group-modes (cmdr-cycle-group-get 'stax))
+                   '(stax-dashboard-mode)))
+    (should (equal (seq-map #'cmdr-spec-command-command
+                            (cmdr-spec-commands (cmdr-spec-get 'stax)))
+                   '(stax-add-current stax-pick stax-pick-anywhere
+                     stax-dashboard stax-dispatch)))
+    (should (equal (seq-map #'cmdr-spec-command-transient-key
+                            (cmdr-spec-commands (cmdr-spec-get 'stax)))
+                   '("xa" "xp" "xf" "xd" "xx")))))
 
 (ert-deftest cmdr-spec-test/resolve-feature-uses-symbol-file-without-locate-library ()
   "Already-loaded function probes resolve via `symbol-file' without `locate-library'."

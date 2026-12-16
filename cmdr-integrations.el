@@ -326,7 +326,8 @@
           (markdown-mode-hook . orgx-fill-guard-mode))
   ;; The M-o binding and the popper-reference-buffers entry moved into
   ;; orgx (orgx-global-mode-map and orgx-global-managed-settings); cmdr
-  ;; keeps only the command registry wiring.
+  ;; keeps the command registry and theme-color integration wiring.
+  :settings ((orgx-color-function . cmdr-theme-get-color))
   :commands ((cmdr-spec-command :row 2
                                 :category org-mode
                                 :command orgx-capture
@@ -351,6 +352,33 @@
                   :label "org-agenda"
                   :modes (org-agenda-mode)
                   :keymaps ((org-agenda org-agenda-mode-map)))))
+
+(cmdr-register-spec
+  :name stax
+  :probe stax-add-current
+  :cycle-groups ((:name stax
+                  :label "stax"
+                  :modes (stax-dashboard-mode)))
+  :commands ((cmdr-spec-command :category stax
+                                :command stax-add-current
+                                :description "park current buffer"
+                                :transient-key "xa")
+             (cmdr-spec-command :category stax
+                                :command stax-pick
+                                :description "pick from current stack"
+                                :transient-key "xp")
+             (cmdr-spec-command :category stax
+                                :command stax-pick-anywhere
+                                :description "pick across all stacks"
+                                :transient-key "xf")
+             (cmdr-spec-command :category stax
+                                :command stax-dashboard
+                                :description "stax dashboard"
+                                :transient-key "xd")
+             (cmdr-spec-command :category stax
+                                :command stax-dispatch
+                                :description "stax dispatch menu"
+                                :transient-key "xx")))
 
 (cmdr-register-spec
   :name mcpkit

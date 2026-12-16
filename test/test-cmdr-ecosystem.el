@@ -214,5 +214,17 @@
     (cmdr-spec--apply-settings (cmdr-spec-settings spec))
     (should (equal afp-fill-comments-only-mode-list '(prog-mode)))))
 
+(defvar orgx-color-function)
+
+(ert-deftest cmdr-ecosystem-test/org-spec-settings ()
+  "The org spec wires `orgx-color-function' to `cmdr-theme-get-color'."
+  (let ((spec (cmdr-spec-get 'org))
+        (orgx-color-function nil))
+    (should spec)
+    (should (equal (cmdr-spec-settings spec)
+                   '((orgx-color-function . cmdr-theme-get-color))))
+    (cmdr-spec--apply-settings (cmdr-spec-settings spec))
+    (should (eq orgx-color-function #'cmdr-theme-get-color))))
+
 (provide 'test-cmdr-ecosystem)
 ;;; test-cmdr-ecosystem.el ends here
