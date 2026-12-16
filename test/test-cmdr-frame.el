@@ -93,12 +93,16 @@
           (cmdr-frame-mode 1)
           (should (memq #'cmdr-frame--setup-frame after-make-frame-functions))
           (should (memq #'cmdr-frame--reapply-after-theme enable-theme-functions))
+          (should (memq #'cmdr-frame-change-window-divider
+                        window-configuration-change-hook))
           (should-not (memq #'cmdr-frame--reapply-after-theme
                             modus-themes-after-load-theme-hook))
           (should (member cmdr-frame-readonly-display-buffer-entry display-buffer-alist))
           (cmdr-frame-mode -1)
           (should-not (memq #'cmdr-frame--setup-frame after-make-frame-functions))
           (should-not (memq #'cmdr-frame--reapply-after-theme enable-theme-functions))
+          (should-not (memq #'cmdr-frame-change-window-divider
+                            window-configuration-change-hook))
           (should-not (memq #'cmdr-frame--reapply-after-theme
                             modus-themes-after-load-theme-hook))
           (should-not (member cmdr-frame-readonly-display-buffer-entry display-buffer-alist)))
@@ -471,6 +475,77 @@
       (set-default 'term-file-aliases orig-aliases)
       (setq cmdr-frame--saved-settings nil
             cmdr-frame--saved-term-file-aliases nil)
+      (if was-on
+          (cmdr-frame-mode 1)
+        (cmdr-frame-mode -1)))))
+
+(ert-deftest cmdr-frame-test/window-divider-sets-display-table ()
+  "Vertical window divider updates buffer or standard display table."
+  (let ((orig-standard standard-display-table)
+        (orig-win-table (window-display-table (selected-window))))
+    (unwind-protect
+        (with-temp-buffer
+          (setq standard-display-table nil)
+          (let ((cmdr-frame-window-divider ?┃))
+            (cmdr-frame-change-window-divider)
+            (should standard-display-table)
+            (should (eql (display-table-slot standard-display-table 5) ?┃))
+            (should (eq (window-display-table (selected-window))
+                        standard-display-table)))
+          ;; Buffer-local display table takes precedence and respects custom char.
+          (let ((buf-table (make-display-table))
+                (cmdr-frame-window-divider ?│))
+            (setq-local buffer-display-table buf-table)
+            (cmdr-frame-change-window-divider)
+            (should (eql (display-table-slot buf-table 5) ?│))
+            (should (eq (window-display-table (selected-window)) buf-table))
+            (should (eql (display-table-slot standard-display-table 5) ?┃))))
+      (set-window-display-table (selected-window) orig-win-table)
+      (setq standard-display-table orig-standard))))
+
+(ert-deftest cmdr-frame-test/window-divider-lifecycle-and-opt-out ()
+  "Window divider hooks and display table apply and restore cleanly."
+  (let ((was-on (bound-and-true-p cmdr-frame-mode))
+        (orig-standard standard-display-table)
+        (orig-win-table (window-display-table (selected-window)))
+        (cmdr-frame--saved-window-divider nil)
+        (cmdr-frame-silent-startup nil)
+        (cmdr-frame-opacity nil)
+        (cmdr-frame-contextual-menubar nil)
+        (cmdr-frame-tty-transparent nil)
+        (cmdr-frame-buffer-predicate nil)
+        (cmdr-frame-reuse-readonly-windows nil)
+        (cmdr-frame-high-contrast-tooltips nil)
+        (cmdr-frame-lucid-menu-colors nil))
+    (unwind-protect
+        (progn
+          (setq standard-display-table nil)
+          (set-window-display-table (selected-window) nil)
+          (cmdr-frame-mode -1)
+          ;; Opt-out leaves hook and display table untouched.
+          (let ((cmdr-frame-window-divider nil))
+            (cmdr-frame-mode 1)
+            (should-not (memq #'cmdr-frame-change-window-divider
+                              window-configuration-change-hook))
+            (should-not standard-display-table)
+            (cmdr-frame-mode -1))
+          ;; Default enabled state installs hook, applies divider, and restores.
+          (let ((cmdr-frame-window-divider ?┃))
+            (cmdr-frame-mode 1)
+            (should (memq #'cmdr-frame-change-window-divider
+                          window-configuration-change-hook))
+            (should standard-display-table)
+            (should (eql (display-table-slot standard-display-table 5) ?┃))
+            (should (eq (window-display-table (selected-window))
+                        standard-display-table))
+            (cmdr-frame-mode -1)
+            (should-not (memq #'cmdr-frame-change-window-divider
+                              window-configuration-change-hook))
+            (should-not standard-display-table)
+            (should-not (window-display-table (selected-window)))))
+      (set-window-display-table (selected-window) orig-win-table)
+      (setq standard-display-table orig-standard
+            cmdr-frame--saved-window-divider nil)
       (if was-on
           (cmdr-frame-mode 1)
         (cmdr-frame-mode -1)))))

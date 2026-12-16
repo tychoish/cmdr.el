@@ -95,6 +95,12 @@ Emacs reads these values after `after-init-hook' and before
   :type 'boolean
   :group 'cmdr-frame)
 
+(defcustom cmdr-frame-window-divider ?┃
+  "Character for the vertical window divider, or nil to leave unchanged."
+  :type '(choice (const :tag "Disabled" nil)
+                 (character :tag "Divider character"))
+  :group 'cmdr-frame)
+
 (defvar cmdr-frame--saved-tooltip-override nil
   "Cons (t . SPEC) holding saved `tooltip' `face-override-spec', or nil.")
 
@@ -109,6 +115,9 @@ Emacs reads these values after `after-init-hook' and before
 
 (defvar cmdr-frame--saved-term-file-aliases nil
   "Saved `(BOUNDP . ALIST)' state of `term-file-aliases', or nil.")
+
+(defvar cmdr-frame--saved-window-divider nil
+  "Saved `(TABLE-BOUNDP . SLOT-VALUE)' for `standard-display-table', or nil.")
 
 ;;; Buffer home frame and frame buffer predicate
 
@@ -247,6 +256,45 @@ Emacs reads these values after `after-init-hook' and before
                          (frame-list))))
     (cmdr-theme-sync-lucid-menu frame)))
 
+(defun cmdr-frame-change-window-divider ()
+  "Set the vertical window divider on the selected window's display table."
+  (when cmdr-frame-window-divider
+    (let ((display-table (or buffer-display-table
+                             standard-display-table
+                             (setq standard-display-table
+                                   (make-display-table))))
+          (char (if (characterp cmdr-frame-window-divider)
+                    cmdr-frame-window-divider
+                  ?┃)))
+      (set-display-table-slot display-table 'vertical-border char)
+      (set-window-display-table (selected-window) display-table))))
+
+(defun cmdr-frame--save-window-divider ()
+  "Save `standard-display-table' vertical-border state once."
+  (unless cmdr-frame--saved-window-divider
+    (setq cmdr-frame--saved-window-divider
+          (if standard-display-table
+              (cons t (display-table-slot standard-display-table
+                                          'vertical-border))
+            (cons nil nil)))))
+
+(defun cmdr-frame--restore-window-divider ()
+  "Restore `standard-display-table' vertical-border state."
+  (when cmdr-frame--saved-window-divider
+    (let ((had-table (car cmdr-frame--saved-window-divider))
+          (prev-slot (cdr cmdr-frame--saved-window-divider))
+          (table standard-display-table))
+      (when table
+        (set-display-table-slot table 'vertical-border prev-slot)
+        (unless had-table
+          (dolist (frame (frame-list))
+            (when (frame-live-p frame)
+              (dolist (win (window-list frame 'nomini))
+                (when (eq (window-display-table win) table)
+                  (set-window-display-table win nil)))))
+          (setq standard-display-table nil))))
+    (setq cmdr-frame--saved-window-divider nil)))
+
 (defun cmdr-frame--setup-frame (frame)
   "Apply frame settings to FRAME."
   (when (and cmdr-frame-opacity (display-graphic-p frame))
@@ -259,6 +307,11 @@ Emacs reads these values after `after-init-hook' and before
     (cmdr-frame-install-buffer-predicate frame))
   (when cmdr-frame-high-contrast-tooltips
     (cmdr-frame--apply-tooltip-face))
+  (when (and cmdr-frame-window-divider (frame-live-p frame))
+    (dolist (win (window-list frame 'nomini))
+      (with-selected-window win
+        (with-current-buffer (window-buffer win)
+          (cmdr-frame-change-window-divider)))))
   (cmdr-frame--maybe-sync-lucid-menu frame))
 
 (defun cmdr-frame--reapply-after-theme (&rest theme)
@@ -376,12 +429,19 @@ processes `*scratch*' and the startup screen, as well as from
           (add-to-list 'display-buffer-alist cmdr-frame-readonly-display-buffer-entry))
         (when cmdr-frame-high-contrast-tooltips
           (cmdr-frame--disable-system-tooltips))
+        (when cmdr-frame-window-divider
+          (cmdr-frame--save-window-divider)
+          (add-hook 'window-configuration-change-hook
+                    #'cmdr-frame-change-window-divider))
         (xterm-mouse-mode 1)
         (add-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
         (add-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
         (seq-do #'cmdr-frame--setup-frame (frame-list)))
     (remove-hook 'after-make-frame-functions #'cmdr-frame--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-frame--reapply-after-theme)
+    (remove-hook 'window-configuration-change-hook
+                 #'cmdr-frame-change-window-divider)
+    (cmdr-frame--restore-window-divider)
     (cmdr-frame--restore-term-file-aliases)
     (cmdr-frame--restore-settings)
     (cmdr-frame--restore-silent-startup)
