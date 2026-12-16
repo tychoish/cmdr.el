@@ -332,13 +332,28 @@ FEATURE is loaded."
                                 :hooks ',hooks
                                 :install-hook inst-funcs
                                 :activate-hook act-funcs)))
-     (cmdr-spec--put spec)
-     (cmdr-spec--define-hooks ',name)
-     (when inst-funcs
-       (cmdr-spec--register-hooks ',name inst-funcs nil))
-     (when act-funcs
-       (cmdr-spec--register-hooks ',name nil act-funcs))
-     spec))
+     (cmdr-spec--register spec inst-funcs act-funcs)))
+
+(defun cmdr-spec--register (spec install-functions activate-functions)
+  "Register SPEC with INSTALL-FUNCTIONS and ACTIVATE-FUNCTIONS.
+When SPEC replaces an already-installed spec, preserve its hooks
+immediately and schedule discovery to reconcile other changes."
+  (let* ((name (cmdr-spec-name spec))
+         (was-installed (map-elt cmdr-spec--installed name)))
+    (cmdr-spec--put spec)
+    (cmdr-spec--define-hooks name)
+    (when install-functions
+      (cmdr-spec--register-hooks name install-functions nil))
+    (when activate-functions
+      (cmdr-spec--register-hooks name nil activate-functions))
+    (when was-installed
+      (if (or (memq name cmdr-disabled-specs)
+              (cmdr-spec--missing-probe spec))
+          (map-delete cmdr-spec--installed name)
+        (cmdr-spec--install-hooks spec)
+        (unless noninteractive
+          (cmdr-spec-discover-soon))))
+    spec))
 
 (defun cmdr-spec--put (spec)
   "Add SPEC to `cmdr-spec-table', replacing a same-named spec in place."

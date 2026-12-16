@@ -1107,6 +1107,35 @@
           (should-not (assq 'find-file cmdr-spec--watched-commands)))
       (cmdr-spec--stop-watching))))
 
+(defvar cmdr-spec-test--redef-hook-a nil)
+(defvar cmdr-spec-test--redef-hook-b nil)
+
+(ert-deftest cmdr-spec-test/redefine-installed-spec-preserves-hooks ()
+  "Redefining an installed spec keeps its hooks and updates ownership."
+  (cmdr-spec-test--with-table
+    (let ((cmdr-spec-test--redef-hook-a nil)
+          (cmdr-spec-test--redef-hook-b nil))
+      (cmdr-register-spec
+        :name redef-hooks :probe car
+        :hooks ((cmdr-spec-test--redef-hook-a . ignore)))
+      (cmdr-spec-discover)
+      (should (memq #'ignore cmdr-spec-test--redef-hook-a))
+      (cmdr-register-spec
+        :name redef-hooks :probe car
+        :hooks ((cmdr-spec-test--redef-hook-b . identity)))
+      (should-not (memq #'ignore cmdr-spec-test--redef-hook-a))
+      (should (memq #'identity cmdr-spec-test--redef-hook-b))
+      (should (assoc (cons 'cmdr-spec-test--redef-hook-b #'identity)
+                     cmdr-spec--owned-hooks))
+      (cmdr-spec-discover)
+      (should (eq (cmdr-spec-get 'redef-hooks)
+                  (map-elt cmdr-spec--installed 'redef-hooks)))
+      (cmdr-register-spec
+        :name redef-hooks :probe cmdr-spec-test-missing-redef-probe
+        :hooks ((cmdr-spec-test--redef-hook-b . identity)))
+      (should-not (memq #'identity cmdr-spec-test--redef-hook-b))
+      (should-not (map-elt cmdr-spec--installed 'redef-hooks)))))
+
 (ert-deftest cmdr-spec-test/magit-dash-pr-and-status-commands-install ()
   "The magit-dash PR and PR status specs install into `cmdr-command-table' cleanly."
   (require 'cmdr)
