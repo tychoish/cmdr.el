@@ -169,11 +169,15 @@
                      ("C-c n" telegax telega-prefix-map "telega"))))))
 
 (ert-deftest cmdr-ecosystem-test/builder-spec-registered ()
-  "The builder spec is registered with compile binding and builder-mode activate hook."
+  "The builder spec is registered with compile binding, hooks, and activate hook."
   (let ((spec (cmdr-spec-get 'builder)))
     (should spec)
     (should (equal (cmdr-spec-feature spec) 'builder-mode))
     (should (equal (cmdr-spec-activate-hook spec) '(builder-mode)))
+    (should (equal (cmdr-spec-hooks spec)
+                   '((compilation-mode-hook . cmdr-builder-setup)
+                     (go-ts-mode-hook . cmdr-builder-setup)
+                     (emacs-lisp-mode-hook . cmdr-builder-setup))))
     (should (equal (cmdr-spec-bindings spec)
                    '(("C-c t c" . builder-compile))))))
 

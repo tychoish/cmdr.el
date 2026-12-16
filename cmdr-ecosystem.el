@@ -403,10 +403,17 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
                      ("C-c n" telegax telega-prefix-map "telega"))
   :activate-hook #'telegax-mode)
 
+(defun cmdr-builder-setup ()
+  "Enable `builder-mode' when entering a Builder-managed buffer."
+  (cmdr-enable-modes 'builder-mode))
+
 (cmdr-register-spec
   :name builder
   :probe builder-compile
   :feature builder-mode
+  :hooks ((compilation-mode-hook . cmdr-builder-setup)
+          (go-ts-mode-hook . cmdr-builder-setup)
+          (emacs-lisp-mode-hook . cmdr-builder-setup))
   :activate-hook #'builder-mode
   :bindings (("C-c t c" . builder-compile)))
 
