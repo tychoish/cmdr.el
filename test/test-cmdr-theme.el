@@ -584,5 +584,58 @@
         (when was-on
           (cmdr-theme-mode 1))))))
 
+(ert-deftest cmdr-theme-test/bold-comint-input-overrides-theme-and-restores ()
+  "`cmdr-theme-mode' keeps `comint-highlight-input' bold over theme inheritance."
+  (require 'comint)
+  (let ((was-on (bound-and-true-p cmdr-theme-mode))
+        (cmdr-theme--active nil)
+        (cmdr-theme--saved-settings nil)
+        (cmdr-theme--saved-comint-input-override nil)
+        (cmdr-theme--synced-xresources nil)
+        (cmdr-theme-default-theme nil)
+        (cmdr-theme-default-font nil)
+        (cmdr-theme-font-mappings nil)
+        (cmdr-theme-lucid-menu-colors nil)
+        (cmdr-theme-managed-settings nil)
+        (after-make-frame-functions nil)
+        (enable-theme-functions nil)
+        (custom-known-themes custom-known-themes)
+        (custom-enabled-themes custom-enabled-themes)
+        (orig-override (get 'comint-highlight-input 'face-override-spec)))
+    (custom-declare-face 'cmdr-test-empty-bold nil "Empty helper face." :group 'faces)
+    (deftheme cmdr-test-comint-modus "Test theme clearing comint-highlight-input weight.")
+    (custom-theme-set-faces
+     'cmdr-test-comint-modus
+     '(cmdr-test-empty-bold ((t)))
+     '(comint-highlight-input ((t :inherit cmdr-test-empty-bold))))
+    (provide-theme 'cmdr-test-comint-modus)
+    (unwind-protect
+        (progn
+          (put 'comint-highlight-input 'face-override-spec nil)
+          (enable-theme 'cmdr-test-comint-modus)
+          (should (eq (face-attribute 'comint-highlight-input :weight nil t)
+                      'unspecified))
+          (let ((cmdr-theme-mode nil)
+                (cmdr-theme-bold-comint-input t))
+            (cmdr-theme-mode 1)
+            (should (eq (face-attribute 'comint-highlight-input :weight nil t) 'bold))
+            (enable-theme 'cmdr-test-comint-modus)
+            (should (eq (face-attribute 'comint-highlight-input :weight nil t) 'bold))
+            (cmdr-theme-mode -1)
+            (should-not (get 'comint-highlight-input 'face-override-spec))
+            (should (eq (face-attribute 'comint-highlight-input :weight nil t)
+                        'unspecified)))
+          (let ((cmdr-theme-mode nil)
+                (cmdr-theme-bold-comint-input nil))
+            (cmdr-theme-mode 1)
+            (should-not (get 'comint-highlight-input 'face-override-spec))
+            (cmdr-theme-mode -1)))
+      (ignore-errors (disable-theme 'cmdr-test-comint-modus))
+      (put 'cmdr-test-comint-modus 'theme-settings nil)
+      (put 'comint-highlight-input 'face-override-spec orig-override)
+      (face-spec-recalc 'comint-highlight-input nil)
+      (when was-on
+        (cmdr-theme-mode 1)))))
+
 (provide 'test-cmdr-theme)
 ;;; test-cmdr-theme.el ends here

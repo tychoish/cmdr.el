@@ -154,11 +154,22 @@ Values may be a number (font size), a (FAMILY . SIZE) cons, a plist
   :type '(alist :key-type sexp :value-type sexp)
   :group 'cmdr-theme)
 
+(defcustom cmdr-theme-bold-comint-input t
+  "When non-nil, style `comint-highlight-input' as bold.
+Modus themes inherit `comint-highlight-input' from
+`modus-themes-bold', which drops bold weight unless
+`modus-themes-bold-constructs' is enabled."
+  :type 'boolean
+  :group 'cmdr-theme)
+
 (defvar cmdr-theme--active (bound-and-true-p cmdr-theme-mode)
   "Non-nil after `cmdr-theme-mode' has initialized its managed state.")
 
 (defvar cmdr-theme--saved-settings nil
   "Alist of (SYMBOL . (BOUNDP . VALUE)) saved before `cmdr-theme-mode'.")
+
+(defvar cmdr-theme--saved-comint-input-override nil
+  "Cons (t . SPEC) holding saved `comint-highlight-input' override, or nil.")
 
 (defvar cmdr-theme--synced-xresources nil
   "Alist mapping X display strings to the last merged Xresources payload.")
@@ -747,6 +758,30 @@ the display is unchanged."
   (when cmdr-theme-lucid-menu-colors
     (cmdr-theme-sync-lucid-menu frame)))
 
+(defun cmdr-theme--set-comint-input-override (spec)
+  "Set `comint-highlight-input' `face-override-spec' to SPEC and refresh."
+  (put 'comint-highlight-input 'face-override-spec spec)
+  (when (facep 'comint-highlight-input)
+    (face-spec-recalc 'comint-highlight-input nil)
+    (dolist (frame (frame-list))
+      (when (frame-live-p frame)
+        (face-spec-recalc 'comint-highlight-input frame)))))
+
+(defun cmdr-theme--apply-comint-input-face ()
+  "Override `comint-highlight-input' to use bold weight when configured."
+  (when cmdr-theme-bold-comint-input
+    (unless cmdr-theme--saved-comint-input-override
+      (setq cmdr-theme--saved-comint-input-override
+            (cons t (get 'comint-highlight-input 'face-override-spec))))
+    (cmdr-theme--set-comint-input-override '((t :weight bold)))))
+
+(defun cmdr-theme--restore-comint-input-face ()
+  "Restore `comint-highlight-input' `face-override-spec' saved on enable."
+  (when cmdr-theme--saved-comint-input-override
+    (cmdr-theme--set-comint-input-override
+     (cdr cmdr-theme--saved-comint-input-override))
+    (setq cmdr-theme--saved-comint-input-override nil)))
+
 (defun cmdr-theme--after-enable-theme (&optional theme)
   "Sync Lucid menu colors after THEME is enabled."
   (when (and cmdr-theme-lucid-menu-colors
@@ -773,6 +808,7 @@ the display is unchanged."
               (add-hook 'after-make-frame-functions
                         #'cmdr-theme--apply-default-theme-on-frame -10)
             (cmdr-theme-apply-default-theme))
+          (cmdr-theme--apply-comint-input-face)
           (cmdr-theme-apply-font)
           (when cmdr-theme-lucid-menu-colors
             (cmdr-theme-sync-lucid-menu)))
@@ -784,6 +820,7 @@ the display is unchanged."
                  #'cmdr-theme--apply-default-theme-on-frame)
     (remove-hook 'after-make-frame-functions #'cmdr-theme--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-theme--after-enable-theme)
+    (cmdr-theme--restore-comint-input-face)
     (cmdr-theme--revert-settings)
     (setq cmdr-theme--synced-xresources nil)
     (setq cmdr-theme--active nil))))
