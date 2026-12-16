@@ -92,9 +92,31 @@
                    '(("C-c m" mailx mailx-command-map "mailx"))))
     (should (equal (cmdr-spec-activate-hook spec) '(cmdr-mail-setup)))))
 
-(ert-deftest cmdr-ecosystem-test/mailx-does-not-register-home-frame-hooks ()
-  "Mailx owns the lifetime of its home-frame hooks."
-  (should-not (cmdr-spec-hooks (cmdr-spec-get 'mail))))
+(ert-deftest cmdr-ecosystem-test/mail-registers-home-frame-hooks ()
+  "The mail spec registers and cleans up home-frame hooks on mu4e buffers."
+  (let ((spec (cmdr-spec-get 'mail))
+        (mu4e-main-mode-hook nil)
+        (mu4e-headers-mode-hook nil)
+        (mu4e-view-mode-hook nil)
+        (mu4e-compose-mode-hook nil)
+        (cmdr-mode-map (make-sparse-keymap)))
+    (should (equal (cmdr-spec-hooks spec)
+                   '((mu4e-main-mode-hook . cmdr-frame-record-home-frame)
+                     (mu4e-headers-mode-hook . cmdr-frame-record-home-frame)
+                     (mu4e-view-mode-hook . cmdr-frame-record-home-frame)
+                     (mu4e-compose-mode-hook . cmdr-frame-record-home-frame))))
+    (cmdr-spec-install 'mail)
+    (dolist (hook '(mu4e-main-mode-hook
+                    mu4e-headers-mode-hook
+                    mu4e-view-mode-hook
+                    mu4e-compose-mode-hook))
+      (should (memq #'cmdr-frame-record-home-frame (symbol-value hook))))
+    (cmdr-spec-remove-hooks 'mail)
+    (dolist (hook '(mu4e-main-mode-hook
+                    mu4e-headers-mode-hook
+                    mu4e-view-mode-hook
+                    mu4e-compose-mode-hook))
+      (should-not (memq #'cmdr-frame-record-home-frame (symbol-value hook))))))
 
 (defvar diff-review-file-command-map nil)
 (defvar diff-review-mode-map nil)

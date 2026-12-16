@@ -299,6 +299,10 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
   :probe mailx-select-account
   :feature mailx
   :activate-hook #'cmdr-mail-setup
+  :hooks ((mu4e-main-mode-hook . cmdr-frame-record-home-frame)
+          (mu4e-headers-mode-hook . cmdr-frame-record-home-frame)
+          (mu4e-view-mode-hook . cmdr-frame-record-home-frame)
+          (mu4e-compose-mode-hook . cmdr-frame-record-home-frame))
   :deferred-keymaps (("C-c m" mailx mailx-command-map "mailx"))
   :bindings (("C-c o c m" . mailx-capture-task))
   :commands ((cmdr-spec-command :category mu4e
