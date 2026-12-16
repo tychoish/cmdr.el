@@ -1107,5 +1107,24 @@
           (should-not (assq 'find-file cmdr-spec--watched-commands)))
       (cmdr-spec--stop-watching))))
 
+(ert-deftest cmdr-spec-test/magit-dash-pr-and-status-commands-install ()
+  "The magit-dash PR and PR status specs install into `cmdr-command-table' cleanly."
+  (require 'cmdr)
+  (let ((cmdr-mode-map (make-sparse-keymap))
+        (cmdr-command-table nil)
+        (cmdr-spec--pending nil)
+        (cmdr-spec--installed (make-hash-table :test #'eq)))
+    (unwind-protect
+        (progn
+          (seq-do #'cmdr-spec-install (seq-map #'cmdr-spec-name cmdr-spec-table))
+          (cmdr-spec-flush-commands)
+          (let* ((entries (cdr (assq 'magit-dash cmdr-command-table)))
+                 (by-cmd (lambda (cmd)
+                           (seq-find (lambda (e) (eq (cmdr-command-command e) cmd)) entries))))
+            (should (equal (cmdr-command-transient-key (funcall by-cmd 'magit-dash-pr)) "rp"))
+            (should (equal (cmdr-command-transient-key (funcall by-cmd 'magit-dash-pr-status-sync)) "ro"))
+            (should (equal (cmdr-command-transient-key (funcall by-cmd 'magit-dash-pr-status-visit-file)) "rf"))))
+      (cmdr-spec-remove-hooks))))
+
 (provide 'test-cmdr-spec)
 ;;; test-cmdr-spec.el ends here

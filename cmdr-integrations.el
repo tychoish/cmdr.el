@@ -208,6 +208,30 @@
                                 :transient-key "ru")))
 
 (cmdr-register-spec
+  :name magit-dash-pr
+  :doc "Pull request dashboard entry point from `magit-dash-pr'."
+  :feature magit-dash-pr
+  :probe magit-dash-pr
+  :commands ((cmdr-spec-command :category magit-dash
+                                :command magit-dash-pr
+                                :description "PR dashboard"
+                                :transient-key "rp")))
+
+(cmdr-register-spec
+  :name magit-dash-pr-status
+  :doc "PR next-action Org task sync commands from `magit-dash-pr-status-org'."
+  :feature magit-dash-pr-status-org
+  :probe magit-dash-pr-status-sync
+  :commands ((cmdr-spec-command :category magit-dash
+                                :command magit-dash-pr-status-sync
+                                :description "sync PR tasks to org"
+                                :transient-key "ro")
+             (cmdr-spec-command :category magit-dash
+                                :command magit-dash-pr-status-visit-file
+                                :description "visit PR status org file"
+                                :transient-key "rf")))
+
+(cmdr-register-spec
   :name agent-shell
   :probe agent-shell
   :hooks ((agent-shell-mode-hook . cmdr-agent-shell-setup))
