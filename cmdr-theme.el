@@ -26,6 +26,8 @@
 (declare-function modus-themes-get-current-theme "modus-themes" ())
 (declare-function modus-themes-get-color-value "modus-themes"
                   (color &optional with-overrides theme))
+(declare-function modus-themes--get-theme-palette-subr "modus-themes"
+                  (theme with-overrides with-user-palette))
 (declare-function modus-themes-select "modus-themes" (theme))
 (declare-function sprite-state-root "sprite" ())
 (declare-function sprite-instance-name "sprite" ())
@@ -331,7 +333,7 @@ applied font string, or nil when no font mapping is configured."
 
 ;;;; Compiled theme
 
-(defconst cmdr-theme--compiled-format 1
+(defconst cmdr-theme--compiled-format 2
   "Version of the compiled theme layout, part of its staleness key.")
 
 (defvar cmdr-theme--compile-timer nil
@@ -352,11 +354,13 @@ applied font string, or nil when no font mapping is configured."
 
 (defun cmdr-theme--modus-version ()
   "Return a string identifying the installed `modus-themes'."
-  (if-let* (((bound-and-true-p package-alist))
-            (desc (cadr (assq 'modus-themes package-alist)))
-            ((fboundp 'package-desc-version)))
-      (format "%S" (package-desc-version desc))
-    emacs-version))
+  (or (when-let* ((lib (locate-library "modus-themes")))
+        (file-name-directory (file-truename lib)))
+      (if-let* (((bound-and-true-p package-alist))
+                (desc (cadr (assq 'modus-themes package-alist)))
+                ((fboundp 'package-desc-version)))
+          (format "%S" (package-desc-version desc))
+        emacs-version)))
 
 (defun cmdr-theme--compiled-key (theme)
   "Return the staleness key of THEME's compiled copy.
@@ -364,7 +368,16 @@ It covers everything that changes the resolved faces."
   (list cmdr-theme--compiled-format theme
         cmdr-theme-modus-deuteranopia
         cmdr-theme-modus-palette-overrides
-        (cmdr-theme--modus-version)))
+        (when (cmdr-theme--modus-theme-p theme)
+          (cmdr-theme--modus-version))))
+
+(defun cmdr-theme--apply-modus-options ()
+  "Apply Modus theme options so interactive theme reloads keep overrides."
+  (cmdr-theme--save-and-set 'modus-themes-deuteranopia
+                            cmdr-theme-modus-deuteranopia)
+  (when cmdr-theme-modus-palette-overrides
+    (cmdr-theme--save-and-set 'modus-themes-common-palette-overrides
+                              cmdr-theme-modus-palette-overrides)))
 
 (defun cmdr-theme--build-theme (theme)
   "Build THEME the normal way, loading `modus-themes' for a Modus theme."
@@ -372,13 +385,62 @@ It covers everything that changes the resolved faces."
            (require 'modus-themes nil t)
            (fboundp 'modus-themes-select))
       (progn
-        (cmdr-theme--save-and-set 'modus-themes-deuteranopia
-                                  cmdr-theme-modus-deuteranopia)
-        (when cmdr-theme-modus-palette-overrides
-          (cmdr-theme--save-and-set 'modus-themes-common-palette-overrides
-                                    cmdr-theme-modus-palette-overrides))
+        (cmdr-theme--apply-modus-options)
         (modus-themes-select theme))
     (load-theme theme t)))
+
+(defun cmdr-theme--compiled-deffaces (face-specs)
+  "Return `custom-declare-face' forms for theme-defined faces in FACE-SPECS.
+Built-in Emacs faces under `lisp/' are omitted because they already exist;
+helper faces defined by the theme library itself (such as `modus-themes-*')
+must exist before `custom-theme-set-faces' so `:inherit' resolves without
+loading the theme library."
+  (let ((lisp-dir (file-truename (expand-file-name "../lisp/" data-directory))))
+    (thread-last
+      face-specs
+      (seq-map (lambda (form) (car (cadr form))))
+      (seq-filter (lambda (face)
+                    (and (facep face)
+                         (let ((file (symbol-file face 'defface)))
+                           (not (and file
+                                     (string-prefix-p lisp-dir
+                                                      (file-truename file))))))))
+      (seq-map (lambda (face)
+                 `(unless (facep ',face)
+                    (custom-declare-face
+                     ',face nil "Face defined by compiled theme."
+                     :group 'faces)))))))
+
+(defun cmdr-theme--compiled-palette (theme)
+  "Return resolved (KEY . COLOR) palette alist for Modus THEME, or nil."
+  (when (and (cmdr-theme--modus-theme-p theme)
+             (fboundp 'modus-themes--get-theme-palette-subr)
+             (fboundp 'modus-themes-get-color-value))
+    (let ((palette (modus-themes--get-theme-palette-subr theme :with-overrides :with-user-palette))
+          (result nil))
+      (dolist (entry palette)
+        (let ((key (car entry)))
+          (when (symbolp key)
+            (let ((val (modus-themes-get-color-value key t theme)))
+              (when (stringp val)
+                (push (cons key val) result))))))
+      (nreverse result))))
+
+;;;###autoload
+(defun cmdr-theme-get-color (color &optional theme)
+  "Return hex color string for semantic COLOR from active or compiled theme.
+Checks the compiled theme's embedded palette first so callers need not load
+`modus-themes', then falls back to `modus-themes-get-color-value' when loaded.
+Optional THEME names a Modus theme; otherwise uses the active theme."
+  (let ((palette (if theme
+                     (get (cmdr-theme--compiled-name theme) 'cmdr-theme-palette)
+                   (seq-some (lambda (th) (get th 'cmdr-theme-palette))
+                             custom-enabled-themes))))
+    (or (cdr (assq color palette))
+        (when (and (featurep 'modus-themes)
+                   (fboundp 'modus-themes-get-color-value))
+          (let ((val (modus-themes-get-color-value color t theme)))
+            (and (stringp val) val))))))
 
 (defun cmdr-theme--compiled-forms (theme)
   "Return the forms of THEME's compiled copy, from its loaded settings."
@@ -389,11 +451,14 @@ It covers everything that changes the resolved faces."
                                (seq-filter (lambda (entry) (eq (car entry) kind)))
                                (seq-map (lambda (entry)
                                           (list 'quote (list (nth 1 entry)
-                                                             (nth 3 entry)))))))))
+                                                             (nth 3 entry))))))))
+         (face-specs (funcall specs 'theme-face)))
     `((deftheme ,name ,(format "Compiled copy of `%s' made by cmdr-theme." theme))
-      (custom-theme-set-faces ',name ,@(funcall specs 'theme-face))
+      ,@(cmdr-theme--compiled-deffaces face-specs)
+      (custom-theme-set-faces ',name ,@face-specs)
       (custom-theme-set-variables ',name ,@(funcall specs 'theme-value))
       (put ',name 'cmdr-theme-key ',(cmdr-theme--compiled-key theme))
+      (put ',name 'cmdr-theme-palette ',(cmdr-theme--compiled-palette theme))
       (put ',name 'cmdr-theme-xresources
            ,(cmdr-theme--lucid-xresources theme))
       (provide-theme ',name))))
@@ -529,6 +594,8 @@ schedule the copy to be regenerated.  When `cmdr-theme-default-theme' is
 nil, do nothing."
   (interactive)
   (when-let* ((theme cmdr-theme-default-theme))
+    (when (cmdr-theme--modus-theme-p theme)
+      (cmdr-theme--apply-modus-options))
     (unless (and cmdr-theme-compile (cmdr-theme--load-compiled theme))
       (cmdr-theme--build-theme theme)
       (when cmdr-theme-compile

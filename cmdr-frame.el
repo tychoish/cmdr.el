@@ -21,6 +21,7 @@
 (declare-function modus-themes-get-current-theme "modus-themes" ())
 (declare-function modus-themes-get-color-value "modus-themes"
                   (color &optional with-overrides theme))
+(declare-function cmdr-theme-get-color "cmdr-theme" (color &optional theme))
 (autoload 'cmdr-theme-sync-lucid-menu "cmdr-theme" nil t)
 
 (defvar use-system-tooltips)
@@ -201,13 +202,18 @@ Emacs reads these values after `after-init-hook' and before
                                          :background-mode))
                          (frame-parameter nil 'background-mode))
                      'dark))
-         (modus-colors (and theme
-                            (fboundp 'modus-themes-get-color-value)
-                            (seq-map (lambda (key)
-                                       (let ((val (modus-themes-get-color-value
-                                                   key t theme)))
-                                         (and (stringp val) val)))
-                                     '(bg-main fg-dim))))
+         (modus-colors (or (and theme
+                                (fboundp 'modus-themes-get-color-value)
+                                (seq-map (lambda (key)
+                                           (let ((val (modus-themes-get-color-value
+                                                       key t theme)))
+                                             (and (stringp val) val)))
+                                         '(bg-main fg-dim)))
+                           (and (fboundp 'cmdr-theme-get-color)
+                                (let ((bg-m (cmdr-theme-get-color 'bg-main))
+                                      (fg-d (cmdr-theme-get-color 'fg-dim)))
+                                  (when (or bg-m fg-d)
+                                    (list bg-m fg-d))))))
          (bg (if dark-p "#f2f2f2" "#1e1e1e"))
          (fg (or (nth 0 modus-colors)
                  (if dark-p "#000000" "#ffffff")))

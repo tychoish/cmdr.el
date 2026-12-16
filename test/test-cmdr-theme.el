@@ -359,6 +359,70 @@
         (should-not scheduled)
         (should (memq compiled custom-enabled-themes))))))
 
+(ert-deftest cmdr-theme-test/compiled-theme-declares-helper-faces-and-palette ()
+  "Compiled themes declare helper faces and expose palette colors without Modus."
+  (let* ((cmdr-theme-compile-directory
+          (file-name-as-directory (make-temp-file "cmdr-theme-defface-" t)))
+         (cmdr-theme-default-theme 'cmdr-test-modus-src)
+         (cmdr-theme-modus-deuteranopia t)
+         (cmdr-theme-modus-palette-overrides '((border-mode-line-active bg-mode-line-active)))
+         (cmdr-theme-compile t)
+         (custom-enabled-themes nil)
+         (custom-known-themes custom-known-themes)
+         (compiled (cmdr-theme--compiled-name 'cmdr-test-modus-src))
+         (declared nil))
+    (custom-declare-face 'cmdr-test-helper-face nil "Test helper face." :group 'cmdr-theme)
+    (deftheme cmdr-test-modus-src "Test helper source theme.")
+    (custom-theme-set-faces
+     'cmdr-test-modus-src
+     '(cmdr-test-helper-face ((t :foreground "#112233")))
+     '(cmdr-test-child-face ((t :inherit cmdr-test-helper-face))))
+    (provide-theme 'cmdr-test-modus-src)
+    (unwind-protect
+        (cl-letf (((symbol-function 'cmdr-theme--build-theme) #'ignore)
+                  ((symbol-function 'cmdr-theme--lucid-xresources) #'ignore)
+                  ((symbol-function 'cmdr-theme--compiled-palette)
+                   (lambda (_th) '((red . "#a60000") (blue . "#0031a9")))))
+          (cmdr-theme-compile-theme)
+          (with-temp-buffer
+            (insert-file-contents (cmdr-theme--compiled-file 'cmdr-test-modus-src))
+            (should (string-match-p "custom-declare-face 'cmdr-test-helper-face"
+                                    (buffer-string))))
+          ;; Simulate loading in a fresh Emacs where helper face is not yet defined.
+          (let ((orig-facep (symbol-function 'facep))
+                (orig-declare (symbol-function 'custom-declare-face)))
+            (cl-letf (((symbol-function 'facep)
+                       (lambda (f)
+                         (and (or (not (eq f 'cmdr-test-helper-face))
+                                  (memq f declared))
+                              (funcall orig-facep f))))
+                      ((symbol-function 'custom-declare-face)
+                       (lambda (face spec doc &rest args)
+                         (push face declared)
+                         (apply orig-declare face spec doc args))))
+              (should (cmdr-theme--load-compiled 'cmdr-test-modus-src))))
+          (should (memq 'cmdr-test-helper-face declared))
+          (should (equal (cmdr-theme-get-color 'red) "#a60000"))
+          (should (equal (cmdr-theme-get-color 'blue) "#0031a9")))
+      (ignore-errors (disable-theme compiled))
+      (put compiled 'theme-settings nil)
+      (put compiled 'cmdr-theme-palette nil)
+      (delete-directory cmdr-theme-compile-directory t))))
+
+(ert-deftest cmdr-theme-test/compiled-modus-sets-palette-overrides ()
+  "Loading a compiled Modus theme still applies `cmdr-theme-modus-palette-overrides'."
+  (let ((cmdr-theme-default-theme 'modus-operandi)
+        (cmdr-theme-compile t)
+        (cmdr-theme-modus-deuteranopia t)
+        (cmdr-theme-modus-palette-overrides '((border-mode-line-active bg-mode-line-active)))
+        (modus-themes-deuteranopia nil)
+        (modus-themes-common-palette-overrides nil))
+    (cl-letf (((symbol-function 'cmdr-theme--load-compiled) (lambda (_th) t)))
+      (cmdr-theme-apply-default-theme)
+      (should (eq modus-themes-deuteranopia t))
+      (should (equal modus-themes-common-palette-overrides
+                     '((border-mode-line-active bg-mode-line-active)))))))
+
 (ert-deftest cmdr-theme-test/apply-default-theme-ignores-compiled-when-off ()
   "Without `cmdr-theme-compile' the theme is built and nothing is scheduled."
   (cmdr-theme-test--with-source-theme
