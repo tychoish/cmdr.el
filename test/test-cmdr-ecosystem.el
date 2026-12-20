@@ -215,6 +215,10 @@
     (should (equal afp-fill-comments-only-mode-list '(prog-mode)))))
 
 (defvar orgx-color-function)
+(defvar cmdr-command-table)
+(declare-function cmdr-command-command "cmdr")
+(declare-function cmdr-command-transient-key "cmdr")
+(declare-function cmdr-spec-flush-commands "cmdr-spec")
 
 (ert-deftest cmdr-ecosystem-test/org-spec-settings ()
   "The org spec wires `orgx-color-function' to `cmdr-theme-get-color'."
@@ -225,6 +229,102 @@
                    '((orgx-color-function . cmdr-theme-get-color))))
     (cmdr-spec--apply-settings (cmdr-spec-settings spec))
     (should (eq orgx-color-function #'cmdr-theme-get-color))))
+
+(ert-deftest cmdr-ecosystem-test/org-plan-dispatch-commands ()
+  "The org spec registers autoloaded `orgx-plan-dispatch-*' commands."
+  (require 'cmdr)
+  (require 'cmdr-integrations)
+  (should-not (featurep 'orgx-plan-dispatch))
+  (let ((spec (cmdr-spec-get 'org))
+        (cmdr-mode-map (make-sparse-keymap))
+        (cmdr-command-table nil)
+        (cmdr-spec--pending nil)
+        (cmdr-spec--installed (make-hash-table :test #'eq))
+        (cmdr-spec--owned-hooks nil))
+    (unwind-protect
+        (progn
+          (should (equal (seq-map #'cmdr-spec-command-command
+                                  (cmdr-spec-commands spec))
+                         '(orgx-capture org-agenda orgx-find-heading
+                           orgx-plan-dispatch-heading
+                           orgx-plan-dispatch-agenda
+                           orgx-plan-dispatch-sweep)))
+          (should (equal (seq-map #'cmdr-spec-command-transient-key
+                                  (cmdr-spec-commands spec))
+                         '("oc" "oa" "oh" "od" "op" "os")))
+          (should (commandp #'orgx-plan-dispatch-heading))
+          (should (commandp #'orgx-plan-dispatch-agenda))
+          (should (commandp #'orgx-plan-dispatch-sweep))
+          (cmdr-spec-install 'org)
+          (cmdr-spec-flush-commands)
+          (let ((entries (cdr (assq 'org-mode cmdr-command-table))))
+            (should (equal (seq-map #'cmdr-command-command entries)
+                           '(orgx-capture org-agenda orgx-find-heading
+                             orgx-plan-dispatch-heading
+                             orgx-plan-dispatch-agenda
+                             orgx-plan-dispatch-sweep)))
+            (should (equal (seq-map #'cmdr-command-transient-key entries)
+                           '("oc" "oa" "oh" "od" "op" "os")))))
+      (cmdr-spec-remove-hooks 'org))))
+
+(ert-deftest cmdr-ecosystem-test/stax-plan-spec-registered ()
+  "The stax-plan spec probes `stax-add-current' and registers autoloaded commands."
+  (require 'cmdr)
+  (require 'cmdr-integrations)
+  (should-not (featurep 'stax-plan))
+  (let ((spec (cmdr-spec-get 'stax-plan))
+        (cmdr-mode-map (make-sparse-keymap))
+        (cmdr-command-table nil)
+        (cmdr-spec--pending nil)
+        (cmdr-spec--installed (make-hash-table :test #'eq))
+        (cmdr-spec--owned-hooks nil))
+    (unwind-protect
+        (progn
+          (should spec)
+          (should (eq (cmdr-spec-probe spec) 'stax-add-current))
+          (should (eq (cmdr-spec-feature spec) 'stax-plan))
+          (should (equal (seq-map #'cmdr-spec-command-command
+                                  (cmdr-spec-commands spec))
+                         '(stax-plan-start stax-plan-submit-review
+                           stax-plan-revise stax-plan-signoff)))
+          (should (equal (seq-map #'cmdr-spec-command-transient-key
+                                  (cmdr-spec-commands spec))
+                         '("xs" "xv" "xr" "xo")))
+          (should (commandp #'stax-plan-start))
+          (should (commandp #'stax-plan-submit-review))
+          (should (commandp #'stax-plan-revise))
+          (should (commandp #'stax-plan-signoff))
+          (cmdr-spec-install 'stax)
+          (cmdr-spec-install 'stax-plan)
+          (cmdr-spec-flush-commands)
+          (let ((entries (cdr (assq 'stax cmdr-command-table))))
+            (should (equal (seq-map #'cmdr-command-command entries)
+                           '(stax-add-current stax-pick stax-pick-anywhere
+                             stax-dashboard stax-dispatch
+                             stax-plan-start stax-plan-submit-review
+                             stax-plan-revise stax-plan-signoff)))
+            (should (equal (seq-map #'cmdr-command-transient-key entries)
+                           '("xa" "xp" "xf" "xd" "xx" "xs" "xv" "xr" "xo")))))
+      (cmdr-spec-remove-hooks))))
+
+(ert-deftest cmdr-ecosystem-test/all-spec-commands-flush-without-collision ()
+  "Installing and flushing every spec registers all commands without conflict."
+  (require 'cmdr)
+  (require 'cmdr-integrations)
+  (let ((cmdr-mode-map (make-sparse-keymap))
+        (cmdr-command-table nil)
+        (cmdr-spec--pending nil)
+        (cmdr-spec--installed (make-hash-table :test #'eq))
+        (cmdr-spec--owned-hooks nil)
+        (cmdr-spec-skipped nil))
+    (unwind-protect
+        (progn
+          (seq-do #'cmdr-spec-install (seq-map #'cmdr-spec-name cmdr-spec-table))
+          (cmdr-spec-flush-commands)
+          (should-not cmdr-spec-skipped)
+          (should (assq 'org-mode cmdr-command-table))
+          (should (assq 'stax cmdr-command-table)))
+      (cmdr-spec-remove-hooks))))
 
 (provide 'test-cmdr-ecosystem)
 ;;; test-cmdr-ecosystem.el ends here

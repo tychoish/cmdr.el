@@ -343,6 +343,10 @@
 ;; into mailx's own `mailx-command-map' (see the `mail' spec in
 ;; cmdr-ecosystem.el, which now owns the whole C-c m prefix).
 
+(autoload 'orgx-plan-dispatch-heading "orgx-plan-dispatch" nil t)
+(autoload 'orgx-plan-dispatch-agenda "orgx-plan-dispatch" nil t)
+(autoload 'orgx-plan-dispatch-sweep "orgx-plan-dispatch" nil t)
+
 (cmdr-register-spec
   :name org
   :probe orgx-capture
@@ -366,7 +370,22 @@
                                 :category org-mode
                                 :command orgx-find-heading
                                 :description "jump to org heading"
-                                :transient-key "oh")))
+                                :transient-key "oh")
+             (cmdr-spec-command :row 2
+                                :category org-mode
+                                :command orgx-plan-dispatch-heading
+                                :description "dispatch heading to plan"
+                                :transient-key "od")
+             (cmdr-spec-command :row 2
+                                :category org-mode
+                                :command orgx-plan-dispatch-agenda
+                                :description "dispatchable plans agenda"
+                                :transient-key "op")
+             (cmdr-spec-command :row 2
+                                :category org-mode
+                                :command orgx-plan-dispatch-sweep
+                                :description "sweep headings for planning"
+                                :transient-key "os")))
 
 (cmdr-register-spec
   :name org-agenda
@@ -403,6 +422,33 @@
                                 :command stax-dispatch
                                 :description "stax dispatch menu"
                                 :transient-key "xx")))
+
+(autoload 'stax-plan-start "stax-plan" nil t)
+(autoload 'stax-plan-submit-review "stax-plan" nil t)
+(autoload 'stax-plan-revise "stax-plan" nil t)
+(autoload 'stax-plan-signoff "stax-plan" nil t)
+
+(cmdr-register-spec
+  :name stax-plan
+  :doc "Stax software factory plan lifecycle commands from `stax-plan'."
+  :feature stax-plan
+  :probe stax-add-current
+  :commands ((cmdr-spec-command :category stax
+                                :command stax-plan-start
+                                :description "start stax plan"
+                                :transient-key "xs")
+             (cmdr-spec-command :category stax
+                                :command stax-plan-submit-review
+                                :description "submit stax plan for review"
+                                :transient-key "xv")
+             (cmdr-spec-command :category stax
+                                :command stax-plan-revise
+                                :description "revise stax plan"
+                                :transient-key "xr")
+             (cmdr-spec-command :category stax
+                                :command stax-plan-signoff
+                                :description "sign off stax plan"
+                                :transient-key "xo")))
 
 (cmdr-register-spec
   :name mcpkit
