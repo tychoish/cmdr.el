@@ -27,7 +27,7 @@
 
 (ert-deftest cmdr-hook-specs-test/discover-refresh-hooks ()
   (should (eq 'cmdr-spec-discover-soon
-              (alist-get 'arch-elpa-after-package-install-hook
+              (alist-get 'arch-elp-after-package-install-hook
                          (cmdr-spec-hooks (cmdr-spec-get 'arch)))))
   (should (eq 'cmdr-spec-discover-soon
               (alist-get 'sprite-state-reload-hook

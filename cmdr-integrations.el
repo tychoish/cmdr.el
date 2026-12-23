@@ -501,7 +501,7 @@
 (cmdr-register-spec
   :name arch
   :probe arch-list
-  :hooks ((arch-elpa-after-package-install-hook . cmdr-spec-discover-soon))
+  :hooks ((arch-elp-after-package-install-hook . cmdr-spec-discover-soon))
   :settings ((popper-reference-buffers . (arch-install-mode hitl-plan-mode)))
   :commands ((cmdr-spec-command :row 2
                                 :category arch
@@ -525,7 +525,7 @@
                                 :transient-key "lm")
              (cmdr-spec-command :row 2
                                 :category arch
-                                :command arch-elpa-upgrade-packages
+                                :command arch-elp-upgrade-packages
                                 :description "upgrade configured packages"
                                 :exclude-from-transient t)))
 
@@ -642,7 +642,7 @@
                                 :transient-key "er")
              (cmdr-spec-command :row 2
                                 :category emacs
-                                :command arch-elpa-upgrade-packages
+                                :command arch-elp-upgrade-packages
                                 :display-name "upgrade-emacs-packages"
                                 :description "upgrade packages"
                                 :transient-key "eu")))
