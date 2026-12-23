@@ -604,6 +604,12 @@
              ("C-c t t s" . toggle-hud-modeline-show-buffer-size)))
 
 (cmdr-register-spec
+  :name arch-list
+  :probe arch-list
+  :prefixes (("C-c t" . "core"))
+  :bindings (("C-c t a" . arch-list)))
+
+(cmdr-register-spec
   :name arch-daemons
   :probe arch-daemons
   :prefixes (("C-c t" . "core"))

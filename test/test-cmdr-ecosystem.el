@@ -326,5 +326,20 @@
           (should (assq 'stax cmdr-command-table)))
       (cmdr-spec-remove-hooks))))
 
+(ert-deftest cmdr-ecosystem-test/arch-list-binding ()
+  "The `arch-list' integration spec binds C-c t a to `arch-list'."
+  (require 'cmdr)
+  (require 'cmdr-integrations)
+  (let ((cmdr-mode-map (make-sparse-keymap))
+        (cmdr-spec--pending nil)
+        (cmdr-spec--installed (make-hash-table :test #'eq))
+        (cmdr-spec--owned-hooks nil)
+        (cmdr-spec-skipped nil))
+    (unwind-protect
+        (progn
+          (cmdr-spec-install 'arch-list)
+          (should (eq (keymap-lookup cmdr-mode-map "C-c t a") #'arch-list)))
+      (cmdr-spec-remove-hooks))))
+
 (provide 'test-cmdr-ecosystem)
 ;;; test-cmdr-ecosystem.el ends here
