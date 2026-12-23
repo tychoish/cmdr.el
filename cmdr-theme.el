@@ -162,6 +162,15 @@ Modus themes inherit `comint-highlight-input' from
   :type 'boolean
   :group 'cmdr-theme)
 
+(defcustom cmdr-theme-style-buttons t
+  "When non-nil, apply Modus-inspired flat styling to button faces.
+Styles `button', `custom-button', `custom-button-mouse', and
+`custom-button-pressed' using colors from the active Modus palette (or
+semantic face fallbacks when no Modus palette is available), avoiding
+underlined link styling and 3D bevels while keeping line height stable."
+  :type 'boolean
+  :group 'cmdr-theme)
+
 (defvar cmdr-theme--active (bound-and-true-p cmdr-theme-mode)
   "Non-nil after `cmdr-theme-mode' has initialized its managed state.")
 
@@ -170,6 +179,9 @@ Modus themes inherit `comint-highlight-input' from
 
 (defvar cmdr-theme--saved-comint-input-override nil
   "Cons (t . SPEC) holding saved `comint-highlight-input' override, or nil.")
+
+(defvar cmdr-theme--saved-button-overrides nil
+  "Alist of (FACE . SPEC) holding saved button `face-override-spec' values.")
 
 (defvar cmdr-theme--synced-xresources nil
   "Alist mapping X display strings to the last merged Xresources payload.")
@@ -758,14 +770,14 @@ the display is unchanged."
   (when cmdr-theme-lucid-menu-colors
     (cmdr-theme-sync-lucid-menu frame)))
 
-(defun cmdr-theme--set-comint-input-override (spec)
-  "Set `comint-highlight-input' `face-override-spec' to SPEC and refresh."
-  (put 'comint-highlight-input 'face-override-spec spec)
-  (when (facep 'comint-highlight-input)
-    (face-spec-recalc 'comint-highlight-input nil)
+(defun cmdr-theme--set-face-override (face spec)
+  "Set FACE's `face-override-spec' to SPEC and recalculate on live frames."
+  (put face 'face-override-spec spec)
+  (when (facep face)
+    (face-spec-recalc face nil)
     (dolist (frame (frame-list))
       (when (frame-live-p frame)
-        (face-spec-recalc 'comint-highlight-input frame)))))
+        (face-spec-recalc face frame)))))
 
 (defun cmdr-theme--apply-comint-input-face ()
   "Override `comint-highlight-input' to use bold weight when configured."
@@ -773,20 +785,92 @@ the display is unchanged."
     (unless cmdr-theme--saved-comint-input-override
       (setq cmdr-theme--saved-comint-input-override
             (cons t (get 'comint-highlight-input 'face-override-spec))))
-    (cmdr-theme--set-comint-input-override '((t :weight bold)))))
+    (cmdr-theme--set-face-override 'comint-highlight-input '((t :weight bold)))))
 
 (defun cmdr-theme--restore-comint-input-face ()
   "Restore `comint-highlight-input' `face-override-spec' saved on enable."
   (when cmdr-theme--saved-comint-input-override
-    (cmdr-theme--set-comint-input-override
+    (cmdr-theme--set-face-override
+     'comint-highlight-input
      (cdr cmdr-theme--saved-comint-input-override))
     (setq cmdr-theme--saved-comint-input-override nil)))
 
+(defun cmdr-theme--button-face-specs ()
+  "Build Modus-inspired `face-override-spec' alist for button faces.
+Uses colors from `cmdr-theme-get-color' when a Modus palette is available,
+otherwise falls back to semantic faces with zero hardcoded hex colors."
+  (let ((bg (or (cmdr-theme-get-color 'bg-dim)
+                (cmdr-theme-get-color 'bg-inactive)))
+        (fg (or (cmdr-theme-get-color 'blue-intense)
+                (cmdr-theme-get-color 'fg-main)))
+        (fg-main (cmdr-theme-get-color 'fg-main))
+        (border (or (cmdr-theme-get-color 'border)
+                    (cmdr-theme-get-color 'fg-dim)))
+        (hover-bg (cmdr-theme-get-color 'bg-hover))
+        (active-bg (cmdr-theme-get-color 'bg-active)))
+    (if (and bg fg border)
+        `((button
+           . ((t :background ,bg
+                 :foreground ,fg
+                 :box (:line-width (-1 . -1) :color ,border :style flat-button)
+                 :underline nil)))
+          (custom-button
+           . ((t :background ,bg
+                 :foreground ,(or fg-main fg)
+                 :box (:line-width (-1 . -1) :color ,border :style flat-button)
+                 :underline nil)))
+          (custom-button-mouse
+           . ((t :background ,(or hover-bg bg)
+                 :foreground ,(or fg-main fg)
+                 :box (:line-width (-1 . -1) :color ,fg :style flat-button)
+                 :underline nil)))
+          (custom-button-pressed
+           . ((t :background ,(or active-bg hover-bg bg)
+                 :foreground ,(or fg-main fg)
+                 :box (:line-width (-1 . -1) :color ,fg :style flat-button)
+                 :underline nil))))
+      '((button
+         . ((t :inherit mode-line-inactive
+               :box (:line-width (-1 . -1) :style flat-button)
+               :underline nil)))
+        (custom-button
+         . ((t :inherit mode-line-inactive
+               :box (:line-width (-1 . -1) :style flat-button)
+               :underline nil)))
+        (custom-button-mouse
+         . ((t :inherit highlight
+               :box (:line-width (-1 . -1) :style flat-button)
+               :underline nil)))
+        (custom-button-pressed
+         . ((t :inherit mode-line-active
+               :box (:line-width (-1 . -1) :style flat-button)
+               :underline nil)))))))
+
+(defun cmdr-theme--apply-button-faces ()
+  "Apply Modus-inspired flat button face overrides when configured."
+  (when cmdr-theme-style-buttons
+    (seq-do (lambda (entry)
+              (let ((face (car entry))
+                    (spec (cdr entry)))
+                (unless (assq face cmdr-theme--saved-button-overrides)
+                  (push (cons face (get face 'face-override-spec))
+                        cmdr-theme--saved-button-overrides))
+                (cmdr-theme--set-face-override face spec)))
+            (cmdr-theme--button-face-specs))))
+
+(defun cmdr-theme--restore-button-faces ()
+  "Restore button `face-override-spec' values saved on enable."
+  (seq-do (lambda (entry)
+            (cmdr-theme--set-face-override (car entry) (cdr entry)))
+          cmdr-theme--saved-button-overrides)
+  (setq cmdr-theme--saved-button-overrides nil))
+
 (defun cmdr-theme--after-enable-theme (&optional theme)
-  "Sync Lucid menu colors after THEME is enabled."
-  (when (and cmdr-theme-lucid-menu-colors
-             (not (eq theme 'user)))
-    (cmdr-theme-sync-lucid-menu)))
+  "Sync button styling and Lucid menu colors after THEME is enabled."
+  (when (and cmdr-theme-mode (not (eq theme 'user)))
+    (cmdr-theme--apply-button-faces)
+    (when cmdr-theme-lucid-menu-colors
+      (cmdr-theme-sync-lucid-menu))))
 
 ;;;###autoload
 (define-minor-mode cmdr-theme-mode
@@ -809,6 +893,7 @@ the display is unchanged."
                         #'cmdr-theme--apply-default-theme-on-frame -10)
             (cmdr-theme-apply-default-theme))
           (cmdr-theme--apply-comint-input-face)
+          (cmdr-theme--apply-button-faces)
           (cmdr-theme-apply-font)
           (when cmdr-theme-lucid-menu-colors
             (cmdr-theme-sync-lucid-menu)))
@@ -820,6 +905,7 @@ the display is unchanged."
                  #'cmdr-theme--apply-default-theme-on-frame)
     (remove-hook 'after-make-frame-functions #'cmdr-theme--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-theme--after-enable-theme)
+    (cmdr-theme--restore-button-faces)
     (cmdr-theme--restore-comint-input-face)
     (cmdr-theme--revert-settings)
     (setq cmdr-theme--synced-xresources nil)
