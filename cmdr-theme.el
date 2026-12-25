@@ -78,6 +78,12 @@ When nil, existing user overrides are left unchanged."
   :type 'boolean
   :group 'cmdr-theme)
 
+(defcustom cmdr-theme-lucid-widget-font "Source Code Pro-13"
+  "Fontconfig font name for Lucid menus and widget Xresources.
+Independent of buffer fonts selected by `cmdr-theme-font-mappings'."
+  :type 'string
+  :group 'cmdr-theme)
+
 (defcustom cmdr-theme-lucid-xrdb-mode 'async
   "How `cmdr-theme-sync-lucid-menu' runs xrdb on Lucid builds.
 `async' starts xrdb as a background process and does not block; `sync'
@@ -359,7 +365,7 @@ applied font string, or nil when no font mapping is configured."
 
 ;;;; Compiled theme
 
-(defconst cmdr-theme--compiled-format 4
+(defconst cmdr-theme--compiled-format 5
   "Version of the compiled theme layout, part of its staleness key.")
 
 (defvar cmdr-theme--compile-timer nil
@@ -663,6 +669,8 @@ with `corfu' and flat button styling."
                     ("topShadowColor" . ,border)
                     ("bottomShadowColor" . ,border)
                     ("borderThickness" . "1")
+                    ("horizontalSpacing" . "4")
+                    ("verticalSpacing" . "3")
                     ("shadowThickness" . "0")))
                  (dialog-props
                   `(("background" . ,pop-bg)
@@ -752,24 +760,20 @@ non-nil when the process started."
       (error nil))))
 
 (defun cmdr-theme--lucid-font-xresources ()
-  "Build Lucid widget font Xresources from `cmdr-theme-resolve-font', or nil.
-Emits `font' (not `fontSet', which takes precedence over `font' in Lucid
-widgets) so menus and dialogs match the resolved Emacs font."
-  (when-let* ((font (condition-case nil
-                        (cmdr-theme-resolve-font)
-                      (user-error nil))))
-    (mapconcat (lambda (prefix) (format "%sfont: %s\n" prefix font))
-               '("Emacs.pane.menubar." "Emacs*menubar*"
-                 "Emacs.menu.popup." "Emacs*menu*"
-                 "Emacs*popup*" "Emacs*XlwMenu*"
-                 "Emacs*dialog*")
-               "")))
+  "Build Lucid font Xresources using `cmdr-theme-lucid-widget-font'."
+  (mapconcat (lambda (prefix)
+               (format "%sfont: %s\n" prefix cmdr-theme-lucid-widget-font))
+             '("Emacs.pane.menubar." "Emacs*menubar*"
+               "Emacs.menu.popup." "Emacs*menu*"
+               "Emacs*popup*" "Emacs*XlwMenu*"
+               "Emacs*dialog*")
+             ""))
 
 (defun cmdr-theme--lucid-payload ()
   "Return the Xresources string for the active theme, or nil.
 A compiled theme carries its own payload, so `modus-themes' is not needed;
-otherwise use it only when it is already loaded.  Appends resolved font
-rules dynamically so compiled themes stay host-independent."
+otherwise use it only when it is already loaded.  Appends widget font
+rules dynamically so compiled themes respect the current setting."
   (when-let* ((base (or (seq-some (lambda (theme)
                                     (get theme 'cmdr-theme-xresources))
                                   custom-enabled-themes)
@@ -946,17 +950,21 @@ Matching `bg-popup' and `fg-main' keeps popup menus aligned with
               (cons t (get 'menu 'face-override-spec))))
       (cmdr-theme--set-face-override
        'menu
-       `((t :background ,bg :foreground ,fg :inverse-video unspecified)))
+       `((t :background ,bg :foreground ,fg :inverse-video unspecified
+            :font ,cmdr-theme-lucid-widget-font)))
       ;; `face-spec-recalc' alone does not refresh Emacs's in-process
       ;; Xrm database for `pane.menubar' / `menu.popup'; calling
       ;; `set-face-attribute' per live X11 frame does.
       (when (facep 'menu)
-        (dolist (frame (frame-list))
-          (when (cmdr-theme--x11-graphic-frame-p frame)
-            (set-face-attribute 'menu frame
-                                :background bg
-                                :foreground fg
-                                :inverse-video 'unspecified)))))))
+        (seq-do
+         (lambda (frame)
+           (when (cmdr-theme--x11-graphic-frame-p frame)
+             (set-face-attribute 'menu frame
+                                 :background bg
+                                 :foreground fg
+                                 :font cmdr-theme-lucid-widget-font
+                                 :inverse-video 'unspecified)))
+         (frame-list))))))
 
 (defun cmdr-theme--restore-menu-face ()
   "Restore `menu' `face-override-spec' saved on enable."

@@ -358,7 +358,8 @@
                                     (get compiled 'theme-settings)))
                    '(list 1 'two "three")))
     (should (equal (cmdr-theme--lucid-payload)
-                   "Emacs*menubar*background: #123456\n"))))
+                   (concat "Emacs*menubar*background: #123456\n"
+                           (cmdr-theme--lucid-font-xresources))))))
 
 (ert-deftest cmdr-theme-test/compiled-theme-rejects-stale-or-missing ()
   "A missing copy, or one whose key changed, is not loaded."
@@ -497,7 +498,8 @@
                      (setq merged (buffer-substring-no-properties start end))
                      0)))
           (should (cmdr-theme-sync-lucid-menu))
-          (should (equal merged "Emacs*x: 1\n")))
+          (should (equal merged (concat "Emacs*x: 1\n"
+                                       (cmdr-theme--lucid-font-xresources)))))
       (put 'cmdr-compiled-test 'cmdr-theme-xresources nil))))
 
 (ert-deftest cmdr-theme-test/mode-lifecycle-applies-and-reverts ()
@@ -719,6 +721,15 @@
       (when was-on
         (cmdr-theme-mode 1)))))
 
+(ert-deftest cmdr-theme-test/lucid-widget-font-independent-of-buffer-font ()
+  "Lucid widgets use Source Code Pro-13 independently of buffer fonts."
+  (let ((cmdr-theme-default-font "Other Font-10")
+        (cmdr-theme-font-mappings nil))
+    (should (equal cmdr-theme-lucid-widget-font "Source Code Pro-13"))
+    (should (string-match-p
+             "Emacs\\*XlwMenu\\*font: Source Code Pro-13"
+             (cmdr-theme--lucid-font-xresources)))))
+
 (ert-deftest cmdr-theme-test/lucid-menu-face-aligns-and-restores ()
   "`cmdr-theme-mode' aligns `menu' face with `bg-popup'/`fg-main' on Lucid only."
   (let ((was-on (bound-and-true-p cmdr-theme-mode))
@@ -751,6 +762,9 @@
             (cmdr-theme-mode 1)
             (should (equal (face-attribute 'menu :background nil t) "#f3f3f3"))
             (should (equal (face-attribute 'menu :foreground nil t) "#000000"))
+            (should (equal (plist-get (cdar (get 'menu 'face-override-spec))
+                                      :font)
+                           "Source Code Pro-13"))
             (cmdr-theme-mode -1)
             (should-not (get 'menu 'face-override-spec)))
           (setq toolkit 'gtk)
