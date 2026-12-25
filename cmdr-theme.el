@@ -359,7 +359,7 @@ applied font string, or nil when no font mapping is configured."
 
 ;;;; Compiled theme
 
-(defconst cmdr-theme--compiled-format 3
+(defconst cmdr-theme--compiled-format 4
   "Version of the compiled theme layout, part of its staleness key.")
 
 (defvar cmdr-theme--compile-timer nil
@@ -663,14 +663,14 @@ with `corfu' and flat button styling."
                     ("topShadowColor" . ,border)
                     ("bottomShadowColor" . ,border)
                     ("borderThickness" . "1")
-                    ("shadowThickness" . "1")))
+                    ("shadowThickness" . "0")))
                  (dialog-props
                   `(("background" . ,pop-bg)
                     ("foreground" . ,fg)
                     ("borderColor" . ,border)
                     ("topShadowPixel" . ,border)
                     ("bottomShadowPixel" . ,border)
-                    ("shadowWidth" . "1")
+                    ("shadowWidth" . "0")
                     ("beNiceToColormap" . "false")))
                  (command-props
                   `(("background" . ,dim-bg)
@@ -678,7 +678,7 @@ with `corfu' and flat button styling."
                     ("borderColor" . ,border)
                     ("topShadowPixel" . ,border)
                     ("bottomShadowPixel" . ,border)
-                    ("shadowWidth" . "1")
+                    ("shadowWidth" . "0")
                     ("highlightThickness" . "1")))
                  (scrollbar-props
                   `(("background" . ,dim-bg)
@@ -751,15 +751,35 @@ non-nil when the process started."
           t)
       (error nil))))
 
+(defun cmdr-theme--lucid-font-xresources ()
+  "Build Lucid widget font Xresources from `cmdr-theme-resolve-font', or nil.
+Emits `font' (not `fontSet', which takes precedence over `font' in Lucid
+widgets) so menus and dialogs match the resolved Emacs font."
+  (when-let* ((font (condition-case nil
+                        (cmdr-theme-resolve-font)
+                      (user-error nil))))
+    (mapconcat (lambda (prefix) (format "%sfont: %s\n" prefix font))
+               '("Emacs.pane.menubar." "Emacs*menubar*"
+                 "Emacs.menu.popup." "Emacs*menu*"
+                 "Emacs*popup*" "Emacs*XlwMenu*"
+                 "Emacs*dialog*")
+               "")))
+
 (defun cmdr-theme--lucid-payload ()
   "Return the Xresources string for the active theme, or nil.
 A compiled theme carries its own payload, so `modus-themes' is not needed;
-otherwise use it only when it is already loaded."
-  (or (seq-some (lambda (theme) (get theme 'cmdr-theme-xresources))
-                custom-enabled-themes)
-      (when (and (featurep 'modus-themes)
-                 (fboundp 'modus-themes-get-current-theme))
-        (cmdr-theme--lucid-xresources (modus-themes-get-current-theme)))))
+otherwise use it only when it is already loaded.  Appends resolved font
+rules dynamically so compiled themes stay host-independent."
+  (when-let* ((base (or (seq-some (lambda (theme)
+                                    (get theme 'cmdr-theme-xresources))
+                                  custom-enabled-themes)
+                        (when (and (featurep 'modus-themes)
+                                   (fboundp 'modus-themes-get-current-theme))
+                          (cmdr-theme--lucid-xresources
+                           (modus-themes-get-current-theme))))))
+    (if-let* ((font-rules (cmdr-theme--lucid-font-xresources)))
+        (concat base font-rules)
+      base)))
 
 ;;;###autoload
 (defun cmdr-theme-sync-lucid-menu (&optional frame force)

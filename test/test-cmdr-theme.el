@@ -140,6 +140,8 @@
   (let ((cmdr-theme-lucid-menu-colors t)
         (cmdr-theme-lucid-xrdb-mode 'sync)
         (cmdr-theme--synced-xresources nil)
+        (cmdr-theme-default-font '("Source Code Pro" . 13))
+        (cmdr-theme-font-mappings nil)
         (orig-featurep (symbol-function 'featurep))
         (xrdb-calls nil)
         (modus-loaded nil)
@@ -209,17 +211,22 @@
           (should (string-match-p "Emacs\\.pane\\.menubar\\.bottomShadowColor: #c4c4c4" payload))
           (should (string-match-p "Emacs\\.pane\\.menubar\\.borderColor: #c4c4c4" payload))
           (should (string-match-p "Emacs\\.pane\\.menubar\\.borderThickness: 1" payload))
+          (should (string-match-p "Emacs\\.pane\\.menubar\\.shadowThickness: 0" payload))
+          (should (string-match-p "Emacs\\.pane\\.menubar\\.font: Source Code Pro-13" payload))
           ;; Popup/drop-down menus match corfu-default (bg-popup) and corfu-current (bg-completion).
           (should (string-match-p "Emacs\\.menu\\.popup\\.background: #f3f3f3" payload))
           (should (string-match-p "Emacs\\*menu\\*background: #f3f3f3" payload))
           (should (string-match-p "Emacs\\*popup\\*background: #f3f3f3" payload))
           (should (string-match-p "Emacs\\*XlwMenu\\*background: #f3f3f3" payload))
           (should (string-match-p "Emacs\\.menu\\.popup\\.highlightBackground: #c0deff" payload))
+          (should (string-match-p "Emacs\\.menu\\.popup\\.shadowThickness: 0" payload))
+          (should (string-match-p "Emacs\\.menu\\.popup\\.font: Source Code Pro-13" payload))
           ;; Xaw3d dialogs, buttons, and scrollbars.
           (should (string-match-p "Emacs\\*dialog\\*background: #f3f3f3" payload))
           (should (string-match-p "Emacs\\*dialog\\*topShadowPixel: #c4c4c4" payload))
           (should (string-match-p "Emacs\\*dialog\\*bottomShadowPixel: #c4c4c4" payload))
-          (should (string-match-p "Emacs\\*dialog\\*shadowWidth: 1" payload))
+          (should (string-match-p "Emacs\\*dialog\\*shadowWidth: 0" payload))
+          (should (string-match-p "Emacs\\*dialog\\*font: Source Code Pro-13" payload))
           (should (string-match-p "Emacs\\*dialog\\*beNiceToColormap: false" payload))
           (should (string-match-p "Emacs\\*dialog\\*Command\\*background: #f2f2f2" payload))
           (should (string-match-p "Emacs\\*Scrollbar\\*background: #f2f2f2" payload))
@@ -467,6 +474,8 @@
   (let ((cmdr-theme-lucid-menu-colors t)
         (cmdr-theme-lucid-xrdb-mode 'sync)
         (cmdr-theme--synced-xresources nil)
+        (cmdr-theme-default-font nil)
+        (cmdr-theme-font-mappings nil)
         (custom-enabled-themes '(cmdr-compiled-test))
         (orig-featurep (symbol-function 'featurep))
         (merged nil))
@@ -757,8 +766,8 @@
         (cmdr-theme-mode 1)))))
 
 (ert-deftest cmdr-theme-test/compiled-format-version-invalidates-old ()
-  "Compiled themes from format version 2 are rejected as stale."
-  (should (>= cmdr-theme--compiled-format 3)))
+  "Compiled themes from format versions below 4 are rejected as stale."
+  (should (>= cmdr-theme--compiled-format 4)))
 
 (provide 'test-cmdr-theme)
 ;;; test-cmdr-theme.el ends here
