@@ -107,6 +107,7 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
 (make-read-extended-command-for-prefix "docker")
 (make-read-extended-command-for-prefix "eat")
 (make-read-extended-command-for-prefix "smerge")
+(make-read-extended-command-for-prefix "diff-review")
 
 (cmdr-register-spec
   :name clipboard
@@ -370,7 +371,7 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
   :name diff-review
   :probe diff-review-find-file
   :activate-hook #'cmdr-diff-review--activate
-  :settings ((diff-review-command-prefix . "C-c -"))
+  :settings ((diff-review-command-prefix . "C-c ,"))
   :bindings (("C-x g v" . magit-dash-review-select))
   :keymap-bindings
   ((diff-review diff-review-file-command-map
@@ -380,13 +381,15 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
                ("w" . magit-dash-review-draft-test)
                ("a" . magit-dash-review-promote-draft)
                ("s" . magit-dash-review-submit)
-               ("y" . magit-dash-review-sync)))
+               ("y" . magit-dash-review-sync)
+               ("m" . execute-extended-diff-review-command)))
    (diff-review diff-review-mode-map
     :bindings (("e" . magit-dash-review-send-to-agent)
                ("h" . magit-dash-review-stage-hitl)
                ("s" . magit-dash-review-submit)
                ("y" . magit-dash-review-sync)
-               ("b" . magit-dash-review-open-backend)))))
+               ("b" . magit-dash-review-open-backend)
+               ("m" . execute-extended-diff-review-command)))))
 
 (declare-function grepx-mode "grepx")
 (declare-function telegax-mode "telegax")
