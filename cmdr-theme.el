@@ -74,7 +74,7 @@ When nil, existing user overrides are left unchanged."
   :group 'cmdr-theme)
 
 (defcustom cmdr-theme-lucid-menu-colors t
-  "When non-nil, sync Lucid menu Xresources with the active Modus palette."
+  "When non-nil, sync Lucid X widgets with the active Modus palette."
   :type 'boolean
   :group 'cmdr-theme)
 
@@ -182,6 +182,9 @@ underlined link styling and 3D bevels while keeping line height stable."
 
 (defvar cmdr-theme--saved-button-overrides nil
   "Alist of (FACE . SPEC) holding saved button `face-override-spec' values.")
+
+(defvar cmdr-theme--saved-menu-override nil
+  "Cons (t . SPEC) holding saved `menu' `face-override-spec', or nil.")
 
 (defvar cmdr-theme--synced-xresources nil
   "Alist mapping X display strings to the last merged Xresources payload.")
@@ -356,7 +359,7 @@ applied font string, or nil when no font mapping is configured."
 
 ;;;; Compiled theme
 
-(defconst cmdr-theme--compiled-format 2
+(defconst cmdr-theme--compiled-format 3
   "Version of the compiled theme layout, part of its staleness key.")
 
 (defvar cmdr-theme--compile-timer nil
@@ -633,35 +636,78 @@ nil, do nothing."
        (eq (window-system frame) 'x)))
 
 (defun cmdr-theme--lucid-xresources (theme)
-  "Build Lucid menu Xresources string from Modus THEME, or nil."
-  (when (and (fboundp 'modus-themes-get-color-value)
-             theme)
-    (let ((colors (seq-map (lambda (key)
-                             (let ((val (modus-themes-get-color-value
-                                         key t theme)))
-                               (and (stringp val) val)))
-                           '(bg-mode-line-active fg-mode-line-active
-                             bg-hover fg-main fg-dim blue-intense
-                             bg-dim))))
+  "Build Lucid widget Xresources string from Modus THEME, or nil.
+Covers menubar, pop-up/drop-down menus (`XlwMenu'), dialogs, dialog
+buttons, and scrollbars (`Xaw3d') using Modus palette colors aligned
+with `corfu' and flat button styling."
+  (when (and (fboundp 'modus-themes-get-color-value) theme)
+    (let* ((keys '(bg-popup bg-dim bg-completion bg-active
+                   fg-main fg-dim fg-alt))
+           (colors (seq-map (lambda (key)
+                              (let ((val (modus-themes-get-color-value
+                                          key t theme)))
+                                (and (stringp val) val)))
+                            keys)))
       (when (seq-every-p #'stringp colors)
-        (pcase-let ((`(,mb-bg ,mb-fg ,hover-bg ,fg ,dim ,blue ,pop-bg) colors))
-          (format
-           "Emacs*menubar*background: %s
-Emacs*menubar*foreground: %s
-Emacs*menubar*highlightBackground: %s
-Emacs*menubar*highlightForeground: %s
-Emacs*menubar*disabledForeground: %s
-Emacs*menubar*buttonForeground: %s
-Emacs*menubar*shadowThickness: 1
-Emacs*popup*background: %s
-Emacs*popup*foreground: %s
-Emacs*popup*highlightBackground: %s
-Emacs*popup*highlightForeground: %s
-Emacs*popup*disabledForeground: %s
-Emacs*popup*buttonForeground: %s
-Emacs*popup*shadowThickness: 1\n"
-           mb-bg mb-fg hover-bg fg dim blue
-           pop-bg fg hover-bg fg dim blue))))))
+        (pcase-let ((`(,pop-bg ,dim-bg ,sel-bg ,border
+                       ,fg ,dim ,alt-fg)
+                     colors))
+          (let* ((menu-props
+                  `(("background" . ,pop-bg)
+                    ("foreground" . ,fg)
+                    ("highlightBackground" . ,sel-bg)
+                    ("highlightForeground" . ,fg)
+                    ("disabledForeground" . ,dim)
+                    ("buttonForeground" . ,alt-fg)
+                    ("borderColor" . ,border)
+                    ("topShadowColor" . ,border)
+                    ("bottomShadowColor" . ,border)
+                    ("borderThickness" . "1")
+                    ("shadowThickness" . "1")))
+                 (dialog-props
+                  `(("background" . ,pop-bg)
+                    ("foreground" . ,fg)
+                    ("borderColor" . ,border)
+                    ("topShadowPixel" . ,border)
+                    ("bottomShadowPixel" . ,border)
+                    ("shadowWidth" . "1")
+                    ("beNiceToColormap" . "false")))
+                 (command-props
+                  `(("background" . ,dim-bg)
+                    ("foreground" . ,fg)
+                    ("borderColor" . ,border)
+                    ("topShadowPixel" . ,border)
+                    ("bottomShadowPixel" . ,border)
+                    ("shadowWidth" . "1")
+                    ("highlightThickness" . "1")))
+                 (scrollbar-props
+                  `(("background" . ,dim-bg)
+                    ("foreground" . ,dim)
+                    ("borderColor" . ,border)
+                    ("topShadowPixel" . ,border)
+                    ("bottomShadowPixel" . ,border)
+                    ("shadowWidth" . "1")
+                    ("beNiceToColormap" . "false")))
+                 (blocks
+                  `(("Emacs.pane.menubar." . ,menu-props)
+                    ("Emacs*menubar*" . ,menu-props)
+                    ("Emacs.menu.popup." . ,menu-props)
+                    ("Emacs*menu*" . ,menu-props)
+                    ("Emacs*popup*" . ,menu-props)
+                    ("Emacs*XlwMenu*" . ,menu-props)
+                    ("Emacs*dialog*" . ,dialog-props)
+                    ("Emacs*dialog*Command*" . ,command-props)
+                    ("Emacs*Scrollbar*" . ,scrollbar-props)
+                    ("Emacs." . (("scrollBarBackground" . ,dim-bg)
+                                 ("scrollBarForeground" . ,dim))))))
+            (mapconcat
+             (lambda (block)
+               (let ((prefix (car block)))
+                 (mapconcat
+                  (lambda (prop)
+                    (format "%s%s: %s\n" prefix (car prop) (cdr prop)))
+                  (cdr block) "")))
+             blocks "")))))))
 
 (defun cmdr-theme--frame-display (frame)
   "Return the X display string for FRAME, or nil."
@@ -865,11 +911,47 @@ otherwise falls back to semantic faces with zero hardcoded hex colors."
           cmdr-theme--saved-button-overrides)
   (setq cmdr-theme--saved-button-overrides nil))
 
+(defun cmdr-theme--apply-menu-face ()
+  "Align the `menu' face with `bg-popup'/`fg-main' on Lucid builds.
+Emacs writes the `menu' face into the in-process X resource database
+under the instance name, which overrides class-based `Emacs*' rules.
+Matching `bg-popup' and `fg-main' keeps popup menus aligned with
+`corfu-default' even in already-running sessions."
+  (when (and cmdr-theme-lucid-menu-colors
+             (eq (cmdr-theme--toolkit) 'lucid))
+    (when-let* ((bg (cmdr-theme-get-color 'bg-popup))
+                (fg (cmdr-theme-get-color 'fg-main)))
+      (unless cmdr-theme--saved-menu-override
+        (setq cmdr-theme--saved-menu-override
+              (cons t (get 'menu 'face-override-spec))))
+      (cmdr-theme--set-face-override
+       'menu
+       `((t :background ,bg :foreground ,fg :inverse-video unspecified)))
+      ;; `face-spec-recalc' alone does not refresh Emacs's in-process
+      ;; Xrm database for `pane.menubar' / `menu.popup'; calling
+      ;; `set-face-attribute' per live X11 frame does.
+      (when (facep 'menu)
+        (dolist (frame (frame-list))
+          (when (cmdr-theme--x11-graphic-frame-p frame)
+            (set-face-attribute 'menu frame
+                                :background bg
+                                :foreground fg
+                                :inverse-video 'unspecified)))))))
+
+(defun cmdr-theme--restore-menu-face ()
+  "Restore `menu' `face-override-spec' saved on enable."
+  (when cmdr-theme--saved-menu-override
+    (cmdr-theme--set-face-override
+     'menu
+     (cdr cmdr-theme--saved-menu-override))
+    (setq cmdr-theme--saved-menu-override nil)))
+
 (defun cmdr-theme--after-enable-theme (&optional theme)
   "Sync button styling and Lucid menu colors after THEME is enabled."
   (when (and cmdr-theme-mode (not (eq theme 'user)))
     (cmdr-theme--apply-button-faces)
     (when cmdr-theme-lucid-menu-colors
+      (cmdr-theme--apply-menu-face)
       (cmdr-theme-sync-lucid-menu))))
 
 ;;;###autoload
@@ -896,6 +978,7 @@ otherwise falls back to semantic faces with zero hardcoded hex colors."
           (cmdr-theme--apply-button-faces)
           (cmdr-theme-apply-font)
           (when cmdr-theme-lucid-menu-colors
+            (cmdr-theme--apply-menu-face)
             (cmdr-theme-sync-lucid-menu)))
       (error
        (cmdr-theme-mode -1)
@@ -905,6 +988,7 @@ otherwise falls back to semantic faces with zero hardcoded hex colors."
                  #'cmdr-theme--apply-default-theme-on-frame)
     (remove-hook 'after-make-frame-functions #'cmdr-theme--setup-frame)
     (remove-hook 'enable-theme-functions #'cmdr-theme--after-enable-theme)
+    (cmdr-theme--restore-menu-face)
     (cmdr-theme--restore-button-faces)
     (cmdr-theme--restore-comint-input-face)
     (cmdr-theme--revert-settings)
