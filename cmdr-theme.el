@@ -20,6 +20,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
 
@@ -865,6 +866,22 @@ the display is unchanged."
      (cdr cmdr-theme--saved-comint-input-override))
     (setq cmdr-theme--saved-comint-input-override nil)))
 
+(cl-defun cmdr-theme--flat-button-spec (&key background foreground border-color inherit)
+  "Build a flat button face override spec with optional palette colors.
+Uses BACKGROUND, FOREGROUND, and BORDER-COLOR when given, or INHERIT for
+semantic fallback faces."
+  (let ((box (if border-color
+                 (list :line-width '(-1 . -1) :color border-color :style 'flat-button)
+               '(:line-width (-1 . -1) :style flat-button)))
+        (attrs nil))
+    (when inherit
+      (setq attrs (append attrs (list :inherit inherit))))
+    (when background
+      (setq attrs (append attrs (list :background background))))
+    (when foreground
+      (setq attrs (append attrs (list :foreground foreground))))
+    (list (append '(t) attrs (list :box box :underline nil)))))
+
 (defun cmdr-theme--button-face-specs ()
   "Build Modus-inspired `face-override-spec' alist for button faces.
 Uses colors from `cmdr-theme-get-color' when a Modus palette is available,
@@ -879,42 +896,24 @@ otherwise falls back to semantic faces with zero hardcoded hex colors."
         (hover-bg (cmdr-theme-get-color 'bg-hover))
         (active-bg (cmdr-theme-get-color 'bg-active)))
     (if (and bg fg border)
-        `((button
-           . ((t :background ,bg
-                 :foreground ,fg
-                 :box (:line-width (-1 . -1) :color ,border :style flat-button)
-                 :underline nil)))
-          (custom-button
-           . ((t :background ,bg
-                 :foreground ,(or fg-main fg)
-                 :box (:line-width (-1 . -1) :color ,border :style flat-button)
-                 :underline nil)))
-          (custom-button-mouse
-           . ((t :background ,(or hover-bg bg)
-                 :foreground ,(or fg-main fg)
-                 :box (:line-width (-1 . -1) :color ,fg :style flat-button)
-                 :underline nil)))
-          (custom-button-pressed
-           . ((t :background ,(or active-bg hover-bg bg)
-                 :foreground ,(or fg-main fg)
-                 :box (:line-width (-1 . -1) :color ,fg :style flat-button)
-                 :underline nil))))
-      '((button
-         . ((t :inherit mode-line-inactive
-               :box (:line-width (-1 . -1) :style flat-button)
-               :underline nil)))
-        (custom-button
-         . ((t :inherit mode-line-inactive
-               :box (:line-width (-1 . -1) :style flat-button)
-               :underline nil)))
-        (custom-button-mouse
-         . ((t :inherit highlight
-               :box (:line-width (-1 . -1) :style flat-button)
-               :underline nil)))
-        (custom-button-pressed
-         . ((t :inherit mode-line-active
-               :box (:line-width (-1 . -1) :style flat-button)
-               :underline nil)))))))
+        `((button . ,(cmdr-theme--flat-button-spec
+                      :background bg :foreground fg :border-color border))
+          (custom-button . ,(cmdr-theme--flat-button-spec
+                             :background bg :foreground (or fg-main fg)
+                             :border-color border))
+          (custom-button-mouse . ,(cmdr-theme--flat-button-spec
+                                   :background (or hover-bg bg)
+                                   :foreground (or fg-main fg)
+                                   :border-color fg))
+          (custom-button-pressed . ,(cmdr-theme--flat-button-spec
+                                     :background (or active-bg hover-bg bg)
+                                     :foreground (or fg-main fg)
+                                     :border-color fg)))
+      `((button . ,(cmdr-theme--flat-button-spec :inherit 'mode-line-inactive))
+        (custom-button . ,(cmdr-theme--flat-button-spec :inherit 'mode-line-inactive))
+        (custom-button-mouse . ,(cmdr-theme--flat-button-spec :inherit 'highlight))
+        (custom-button-pressed . ,(cmdr-theme--flat-button-spec
+                                   :inherit 'mode-line-active))))))
 
 (defun cmdr-theme--apply-button-faces ()
   "Apply Modus-inspired flat button face overrides when configured."
