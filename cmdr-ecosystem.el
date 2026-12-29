@@ -289,6 +289,7 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
 
 (autoload 'mailx-select-account "mailx" nil t)
 (autoload 'mailx-capture-task "mailx-org" nil t)
+(autoload 'mu4e-update-mail-and-index "mu4e" nil t)
 (autoload 'cmdr-frame-record-home-frame "cmdr-frame")
 
 ;; mailx owns its bindings: `mailx-command-map' (in mailx-keys.el) holds
@@ -332,9 +333,9 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
                                 :description "generate refile rule"
                                 :transient-key "mr")
              (cmdr-spec-command :category mu4e
-                                :command mailx-sync-and-classify-async
-                                :display-name "mail-sync-and-classify"
-                                :description "sync and classify mail async"
+                                :command mu4e-update-mail-and-index
+                                :display-name "mail-update-and-index"
+                                :description "update mail and index"
                                 :transient-key "mu")
              (cmdr-spec-command :category mu4e
                                 :command mu4e-compose-mail

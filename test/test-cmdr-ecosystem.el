@@ -90,7 +90,13 @@
     (should (equal (cmdr-spec-feature spec) 'mailx))
     (should (equal (cmdr-spec-deferred-keymaps spec)
                    '(("C-c m" mailx mailx-command-map "mailx"))))
-    (should (equal (cmdr-spec-activate-hook spec) '(cmdr-mail-setup)))))
+    (should (equal (cmdr-spec-activate-hook spec) '(cmdr-mail-setup)))
+    (let ((update-cmd (seq-find (lambda (c)
+                                  (equal (cmdr-spec-command-transient-key c) "mu"))
+                                (cmdr-spec-commands spec))))
+      (should update-cmd)
+      (should (eq (cmdr-spec-command-command update-cmd) 'mu4e-update-mail-and-index))
+      (should (fboundp 'mu4e-update-mail-and-index)))))
 
 (ert-deftest cmdr-ecosystem-test/mail-registers-home-frame-hooks ()
   "The mail spec registers and cleans up home-frame hooks on mu4e buffers."
