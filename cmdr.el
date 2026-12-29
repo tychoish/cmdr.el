@@ -284,6 +284,42 @@ Visibility and availability are checked again first."
 
 ;;;; Transient menu
 
+(defvar cmdr--warned-missing-suffixes nil
+  "List of (CATEGORY . COMMAND) pairs already reported by `cmdr-menu'.")
+
+(defun cmdr--suffix-unusable-reason (command)
+  "Return a short reason string if COMMAND cannot be shown in `cmdr-menu', or nil."
+  (cond
+   ((not (fboundp command))
+    "not defined or autoloaded")
+   ((not (commandp command))
+    "not interactive")
+   ((when-let* ((fn (symbol-function command))
+                ((autoloadp fn))
+                (lib (cadr fn))
+                ((stringp lib))
+                ((not (locate-library lib))))
+      (format "autoload library %S not found" lib)))))
+
+(defun cmdr--suffix-callable-p (entry)
+  "Return non-nil when ENTRY's command can be parsed by Transient.
+When it cannot, warn once per (CATEGORY . COMMAND) so stale specs stay
+visible without preventing `cmdr-menu' from opening."
+  (let* ((command (cmdr-command-command entry))
+         (cat (cmdr-command-category entry))
+         (reason (cmdr--suffix-unusable-reason command)))
+    (if (not reason)
+        t
+      (let ((key (cons cat command)))
+        (unless (member key cmdr--warned-missing-suffixes)
+          (push key cmdr--warned-missing-suffixes)
+          (display-warning
+           'cmdr
+           (format "cmdr-menu: skipping suffix %S (category %S): %s"
+                   command cat reason)
+           :warning)))
+      nil)))
+
 (defun cmdr--bucket-to-column (bucket origin)
   "Convert BUCKET (CATEGORY . ENTRIES) to a Transient column vector.
 Entries that are excluded or have no key are omitted.  Predicates and
@@ -306,6 +342,12 @@ the pre-invocation check run in buffer ORIGIN."
                                                (cmdr--check-invocable entry origin)
                                                (apply fn args)))))))))
 
+(defun cmdr--menu-suffix-p (entry)
+  "Return non-nil when ENTRY should appear in `cmdr-menu'."
+  (and (not (cmdr-command-exclude-from-transient entry))
+       (cmdr-command-transient-key entry)
+       (cmdr--suffix-callable-p entry)))
+
 (defun cmdr--setup-row-children (row)
   "Build Transient columns for the categories placed in ROW."
   (let ((origin (current-buffer)))
@@ -314,6 +356,9 @@ the pre-invocation check run in buffer ORIGIN."
      (thread-last cmdr-command-table
        (seq-filter (lambda (bucket)
                      (= row (cmdr-command-row (cadr bucket)))))
+       (seq-map (lambda (bucket)
+                  (cons (car bucket)
+                        (seq-filter #'cmdr--menu-suffix-p (cdr bucket)))))
        (seq-map (lambda (bucket)
                   (cmdr--bucket-to-column bucket origin)))
        (seq-filter (lambda (column)

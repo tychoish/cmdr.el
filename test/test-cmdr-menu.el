@@ -171,6 +171,50 @@ bound for the duration so nothing leaks into the session."
           (should-error (funcall advice spy) :type 'user-error)
           (should-not ran))))))
 
+(defun cmdr-menu-test--non-interactive ()
+  "Non-interactive helper function for testing suffix validation."
+  nil)
+
+(ert-deftest cmdr-menu-test/skips-unusable-suffixes-and-warns-once ()
+  "Undefined, non-interactive, or unloadable suffixes are skipped with one warning."
+  (let ((cmdr-command-table nil)
+        (cmdr--warned-missing-suffixes nil)
+        (warnings nil)
+        (missing-auto 'cmdr-menu-test--missing-autoload))
+    (fmakunbound missing-auto)
+    (autoload missing-auto "cmdr-definitely-missing-library" nil t)
+    (unwind-protect
+        (cl-letf (((symbol-function 'display-warning)
+                   (lambda (_type msg &rest _)
+                     (push msg warnings))))
+          (cmdr-register-command :category 'alpha :command 'cmdr-menu-test-one
+                                 :description "valid" :transient-key "a")
+          (cmdr-register-command :category 'alpha :command 'cmdr-menu-test--no-such-cmd
+                                 :description "missing" :transient-key "m")
+          (cmdr-register-command :category 'alpha :command 'cmdr-menu-test--non-interactive
+                                 :description "helper" :transient-key "n")
+          (cmdr-register-command :category 'alpha :command missing-auto
+                                 :description "bad-autoload" :transient-key "u")
+          (cmdr-register-command :category 'broken :command 'cmdr-menu-test--only-missing
+                                 :description "only-missing" :transient-key "x")
+          (with-temp-buffer
+            (cmdr-menu-test--with-menu
+              (let ((text (cmdr-menu-test--rendered))
+                    (keys (seq-map (lambda (suffix) (oref suffix key)) transient--suffixes)))
+                (should (member "a" keys))
+                (should-not (member "m" keys))
+                (should-not (member "n" keys))
+                (should-not (member "u" keys))
+                (should-not (member "x" keys))
+                (should (string-match-p "valid" text))
+                (should-not (string-match-p "broken" text)))))
+          (should (= 4 (length warnings)))
+          ;; Re-opening the menu does not emit duplicate warnings.
+          (with-temp-buffer
+            (cmdr-menu-test--with-menu
+              (should (= 4 (length warnings))))))
+      (fmakunbound missing-auto))))
+
 (ert-deftest cmdr-menu-test/wrapped-command-refuses-inapt-suffix ()
   "Through Transient's own command wrapping, an inapt suffix signals and never runs."
   (let ((cmdr-command-table nil)
