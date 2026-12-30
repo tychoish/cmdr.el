@@ -34,6 +34,8 @@
 (declare-function cmdr-register-cycle-group "cmdr-cycle")
 (declare-function annotated-completing-read "annotated-completing-read")
 (declare-function cmdr-register-command "cmdr")
+(declare-function cmdr-unregister-command "cmdr")
+(defvar cmdr-command-table)
 (declare-function cmdr-transient-insert-suffix-once "cmdr")
 
 (defgroup cmdr-spec nil
@@ -94,6 +96,9 @@ Mirrors the arguments of `cmdr-register-command'."
 
 (defvar cmdr-spec--installed (make-hash-table :test #'eq)
   "Names of specs installed in this session.")
+
+(defvar cmdr-spec--registered-commands (make-hash-table :test #'eq)
+  "Map spec names to (CATEGORY . COMMAND) pairs registered in `cmdr'.")
 
 (defvar cmdr-spec--loaded-autoloads (make-hash-table :test #'eq)
   "Map spec names to autoload libraries successfully loaded for them.")
@@ -349,7 +354,9 @@ immediately and schedule discovery to reconcile other changes."
     (when was-installed
       (if (or (memq name cmdr-disabled-specs)
               (cmdr-spec--missing-probe spec))
-          (map-delete cmdr-spec--installed name)
+          (progn
+            (cmdr-spec--unregister-commands name was-installed)
+            (map-delete cmdr-spec--installed name))
         (cmdr-spec--install-hooks spec)
         (unless noninteractive
           (cmdr-spec-discover-soon))))
@@ -468,27 +475,66 @@ Installing or discovering specs again reinstalls their hooks."
     (display-warning 'cmdr (format "spec %s: %s" (cmdr-spec-name spec) message))
     (push (cons (cmdr-spec-name spec) message) cmdr-spec-skipped)))
 
+(defun cmdr-spec--unregister-commands (name &optional fallback-spec)
+  "Remove commands registered by spec NAME from `cmdr-command-table'.
+When NAME has no tracked entries yet (for example after upgrading from
+an older `cmdr-spec'), fall back to FALLBACK-SPEC's declared commands."
+  (when (and (featurep 'cmdr) (fboundp 'cmdr-unregister-command))
+    (let ((entries (or (map-elt cmdr-spec--registered-commands name)
+                       (and fallback-spec
+                            (seq-map (lambda (c)
+                                       (cons (cmdr-spec-command-category c)
+                                             (cmdr-spec-command-command c)))
+                                     (cmdr-spec-commands fallback-spec))))))
+      (seq-do (pcase-lambda (`(,cat . ,cmd))
+                (cmdr-unregister-command cat cmd))
+              entries)
+      (map-delete cmdr-spec--registered-commands name))))
+
 (defun cmdr-spec-flush-commands ()
   "Register the commands of every pending spec with `cmdr'.
-A spec whose commands fail to register is recorded in `cmdr-spec-skipped'
-and does not stop the others."
+When replacing a spec that already registered commands, remove its old
+entries first so renamed commands can reuse transient keys.  A spec
+whose commands fail to register restores its previous entries, is
+recorded in `cmdr-spec-skipped', and does not stop the others."
   (let ((specs (reverse (prog1 cmdr-spec--pending
                           (setq cmdr-spec--pending nil)))))
     (seq-do (lambda (spec)
-              (condition-case err
-                  (seq-do (lambda (command)
-                            (cmdr-register-command
-                             :category (cmdr-spec-command-category command)
-                             :command (cmdr-spec-command-command command)
-                             :description (cmdr-spec-command-description command)
-                             :transient-key (cmdr-spec-command-transient-key command)
-                             :display-name (cmdr-spec-command-display-name command)
-                             :row (or (cmdr-spec-command-row command) 1)
-                             :if (cmdr-spec-command-visible command)
-                             :ifapt (cmdr-spec-command-inapt command)
-                             :exclude-from-transient (cmdr-spec-command-exclude-from-transient command)))
-                          (cmdr-spec-commands spec))
-                (error (cmdr-spec--record-failure spec "registering commands" err))))
+              (let* ((name (cmdr-spec-name spec))
+                     (prev-table (and (boundp 'cmdr-command-table)
+                                      cmdr-command-table))
+                     (prev-registered (map-elt cmdr-spec--registered-commands name))
+                     (registered nil))
+                (condition-case err
+                    (progn
+                      (cmdr-spec--unregister-commands
+                       name (map-elt cmdr-spec--installed name))
+                      (seq-do (lambda (command)
+                                (cmdr-register-command
+                                 :category (cmdr-spec-command-category command)
+                                 :command (cmdr-spec-command-command command)
+                                 :description (cmdr-spec-command-description command)
+                                 :transient-key (cmdr-spec-command-transient-key command)
+                                 :display-name (cmdr-spec-command-display-name command)
+                                 :row (or (cmdr-spec-command-row command) 1)
+                                 :if (cmdr-spec-command-visible command)
+                                 :ifapt (cmdr-spec-command-inapt command)
+                                 :exclude-from-transient (cmdr-spec-command-exclude-from-transient command))
+                                (push (cons (cmdr-spec-command-category command)
+                                            (cmdr-spec-command-command command))
+                                      registered))
+                              (cmdr-spec-commands spec))
+                      (if registered
+                          (map-put! cmdr-spec--registered-commands name
+                                    (nreverse registered))
+                        (map-delete cmdr-spec--registered-commands name)))
+                  (error
+                   (when (boundp 'cmdr-command-table)
+                     (setq cmdr-command-table prev-table))
+                   (if prev-registered
+                       (map-put! cmdr-spec--registered-commands name prev-registered)
+                     (map-delete cmdr-spec--registered-commands name))
+                   (cmdr-spec--record-failure spec "registering commands" err)))))
             specs)))
 
 (defun cmdr-spec--apply-keymap-bindings (keymap-symbol prefixes bindings)
@@ -785,11 +831,13 @@ Installing again is idempotent."
               (unless (keymap-lookup cmdr-mode-map key)
                 (cmdr-bind-deferred-keymap cmdr-mode-map key package keymap-symbol label)))
             (cmdr-spec-deferred-keymaps spec))
-    (when (cmdr-spec-commands spec)
-      (setq cmdr-spec--pending (cons spec (delq spec cmdr-spec--pending)))
-      (if (featurep 'cmdr)
-          (cmdr-spec-flush-commands)
-        (cmdr-spec--queue-feature 'cmdr name)))
+    (if (cmdr-spec-commands spec)
+        (progn
+          (setq cmdr-spec--pending (cons spec (delq spec cmdr-spec--pending)))
+          (if (featurep 'cmdr)
+              (cmdr-spec-flush-commands)
+            (cmdr-spec--queue-feature 'cmdr name)))
+      (cmdr-spec--unregister-commands name (map-elt cmdr-spec--installed name)))
     (when (cmdr-spec-settings spec)
       (cmdr-spec--apply-settings (cmdr-spec-settings spec)))
     (seq-do #'cmdr-spec--install-cycle-group (cmdr-spec--cycle-groups spec))

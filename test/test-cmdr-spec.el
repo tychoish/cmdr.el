@@ -33,6 +33,7 @@
          (cmdr-spec--pending-by-feature (make-hash-table :test #'eq))
          (cmdr-spec--activated (make-hash-table :test #'eq))
          (cmdr-spec--installed (make-hash-table :test #'eq))
+         (cmdr-spec--registered-commands (make-hash-table :test #'eq))
          (cmdr-spec--loaded-autoloads (make-hash-table :test #'eq))
          (cmdr-spec--activating (make-hash-table :test #'eq))
          (cmdr-spec--pending-resources (make-hash-table :test #'eq))
@@ -1154,6 +1155,69 @@
             (should (equal (cmdr-command-transient-key (funcall by-cmd 'magit-dash-pr-status-sync)) "ro"))
             (should (equal (cmdr-command-transient-key (funcall by-cmd 'magit-dash-pr-status-visit-file)) "rf"))))
       (cmdr-spec-remove-hooks))))
+
+(ert-deftest cmdr-spec-test/redefine-replaces-commands-on-same-key ()
+  "Redefining an installed spec replaces stale commands sharing a transient key."
+  (cmdr-spec-test--with-table
+    (let ((cmdr-command-table nil)
+          (warnings nil))
+      (cl-letf (((symbol-function 'display-warning)
+                 (lambda (_type msg &rest _) (push msg warnings))))
+        ;; Simulate an already-installed spec from an older cmdr version
+        ;; (where `cmdr-spec--registered-commands' has no record yet).
+        (cmdr-register-spec
+          :name mail-redef :probe car
+          :commands ((cmdr-spec-command :category mu4e
+                                        :command mailx-sync-and-classify-async
+                                        :display-name "mail-sync-and-classify"
+                                        :transient-key "mu")))
+        (cmdr-spec-discover)
+        (map-delete cmdr-spec--registered-commands 'mail-redef)
+        (should (seq-find (lambda (e)
+                            (eq (cmdr-command-command e)
+                                'mailx-sync-and-classify-async))
+                          (cdr (assq 'mu4e cmdr-command-table))))
+        ;; Redefine with a replacement command on the same transient key "mu".
+        (cmdr-register-spec
+          :name mail-redef :probe car
+          :commands ((cmdr-spec-command :category mu4e
+                                        :command mu4e-update-mail-and-index
+                                        :display-name "mail-update-and-index"
+                                        :transient-key "mu")))
+        (cmdr-spec-discover)
+        (should-not warnings)
+        (let ((entries (cdr (assq 'mu4e cmdr-command-table))))
+          (should (= (length entries) 1))
+          (should (eq (cmdr-command-command (car entries))
+                      'mu4e-update-mail-and-index)))
+        ;; Conflicting with another spec rolls back previous commands cleanly.
+        (cmdr-register-spec
+          :name other-spec :probe car
+          :commands ((cmdr-spec-command :category other
+                                        :command ignore
+                                        :display-name "other-ignore"
+                                        :transient-key "oi")))
+        (cmdr-spec-discover)
+        (cmdr-register-spec
+          :name mail-redef :probe car
+          :commands ((cmdr-spec-command :category mu4e
+                                        :command mu4e-compose-mail
+                                        :display-name "mail-compose"
+                                        :transient-key "oi")))
+        (cmdr-spec-discover)
+        (should warnings)
+        (let ((entries (cdr (assq 'mu4e cmdr-command-table))))
+          (should (= (length entries) 1))
+          (should (eq (cmdr-command-command (car entries))
+                      'mu4e-update-mail-and-index)))
+        ;; Disabling or losing the probe removes the spec's commands.
+        (cmdr-register-spec
+          :name mail-redef :probe cmdr-spec-test-missing-mail-probe
+          :commands ((cmdr-spec-command :category mu4e
+                                        :command mu4e-update-mail-and-index
+                                        :display-name "mail-update-and-index"
+                                        :transient-key "mu")))
+        (should-not (assq 'mu4e cmdr-command-table))))))
 
 (provide 'test-cmdr-spec)
 ;;; test-cmdr-spec.el ends here

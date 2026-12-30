@@ -758,5 +758,18 @@ LABEL may be a function called with the candidate table."
                 (:category g :command "string")))
       (should (equal snapshot cmdr-command-table)))))
 
+(ert-deftest cmdr-test/unregister-command-prunes-empty-category ()
+  "`cmdr-unregister-command' removes matching entry and prunes empty buckets."
+  (let ((cmdr-command-table nil))
+    (cmdr-register-command :category 'g :command 'cmdr-test-a :transient-key "a")
+    (cmdr-register-command :category 'g :command 'cmdr-test-b :transient-key "b")
+    (should-not (cmdr-unregister-command 'g 'missing))
+    (should-not (cmdr-unregister-command 'missing 'cmdr-test-a))
+    (should (cmdr-unregister-command 'g 'cmdr-test-a))
+    (should (equal '(cmdr-test-b)
+                   (seq-map #'cmdr-command-command (cdr (assq 'g cmdr-command-table)))))
+    (should (cmdr-unregister-command 'g 'cmdr-test-b))
+    (should-not (assq 'g cmdr-command-table))))
+
 (provide 'test-cmdr)
 ;;; test-cmdr.el ends here

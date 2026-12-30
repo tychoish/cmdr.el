@@ -213,6 +213,27 @@ display name is already in use."
     (setq cmdr-command-table (cmdr--table-with cmdr-command-table entry))
     entry))
 
+;;;###autoload
+(defun cmdr-unregister-command (category command)
+  "Remove the entry for CATEGORY and COMMAND from `cmdr-command-table'.
+Prune CATEGORY when it becomes empty.  Return non-nil if removed."
+  (when-let* ((bucket (assq category cmdr-command-table))
+              ((seq-some (lambda (it) (eq command (cmdr-command-command it)))
+                         (cdr bucket))))
+    (let ((remaining (seq-remove
+                      (lambda (it) (eq command (cmdr-command-command it)))
+                      (cdr bucket))))
+      (setq cmdr-command-table
+            (if remaining
+                (seq-map (lambda (b)
+                           (if (eq category (car b))
+                               (cons category remaining)
+                             b))
+                         cmdr-command-table)
+              (seq-remove (lambda (b) (eq category (car b)))
+                          cmdr-command-table))))
+    t))
+
 (defun cmdr-reset-command-table ()
   "Remove every registration from `cmdr-command-table'."
   (interactive)
