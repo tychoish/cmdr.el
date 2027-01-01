@@ -44,6 +44,7 @@
     (should (eq (keymap-lookup cmdr-mode-map "C-c h i") #'consult-info))
     (should (eq (keymap-lookup cmdr-mode-map "C-x C-b d") #'kill-buffers-in-directory))
     (should (eq (keymap-lookup cmdr-mode-map "C-x C-b r") #'revbufs))
+    (should (eq (keymap-lookup cmdr-mode-map "C-x C-b C-k") #'revbufs-kill-orphans))
     (should (eq (keymap-lookup cmdr-mode-map "M-h") #'windmove-left))
     (should (eq (keymap-lookup cmdr-mode-map "C-c f =") #'text-scale-increase))))
 

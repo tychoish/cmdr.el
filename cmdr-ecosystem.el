@@ -206,10 +206,13 @@ After a failed probe, skip probing for `cmdr-ssh-agent-retry-interval' seconds."
 
 ;; consult-eglot bindings moved into `eglox-global-mode-map' (eglox.el).
 
+(autoload 'revbufs-kill-orphans "revbufs" nil t)
+
 (cmdr-register-spec
   :name revbufs
   :probe revbufs
   :bindings (("C-x C-b r" . revbufs)
+             ("C-x C-b C-k" . revbufs-kill-orphans)
              ("C-x x a" . revbufs)))
 
 (autoload 'popper-toggle "popper" nil t)

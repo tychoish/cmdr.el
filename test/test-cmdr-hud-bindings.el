@@ -64,6 +64,7 @@
     ("C-w" . kill-region)
     ("C-x ," . cmdr-dispatch)
     ("C-x ." . cmdr-menu)
+    ("C-x C-b C-k" . revbufs-kill-orphans)
     ("C-x C-b SPC" . revert-buffer-quick)
     ("C-x C-b b" . switch-to-buffer)
     ("C-x C-b d" . kill-buffers-in-directory)
