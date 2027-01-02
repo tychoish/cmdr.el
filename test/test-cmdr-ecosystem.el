@@ -49,7 +49,7 @@
     (should (member 'occur-mode popper-reference-buffers))
     (should (eq magit-display-buffer-function
                 'magit-display-buffer-same-window-except-diff-v1))
-    (should (equal diff-review-command-prefix "C-c ,"))
+    (should (equal diff-review-command-prefix "C-c -"))
     (should (eq ediff-window-setup-function 'ediff-setup-windows-plain))
     (should (eq ediff-split-window-function 'split-window-horizontally))))
 
@@ -149,8 +149,8 @@
         (progn
           (provide 'diff-review)
           (cmdr-spec-install 'diff-review)
-          (should (equal diff-review-command-prefix "C-c ,"))
-          (should (eq (keymap-lookup diff-review-file-mode-map "C-c , e")
+          (should (equal diff-review-command-prefix "C-c -"))
+          (should (eq (keymap-lookup diff-review-file-mode-map "C-c - e")
                       #'magit-dash-review-send-to-agent))
           (should (eq (keymap-lookup diff-review-file-command-map "e") #'magit-dash-review-send-to-agent))
           (should (eq (keymap-lookup diff-review-file-command-map "h") #'magit-dash-review-stage-hitl))
@@ -160,7 +160,7 @@
           (should (eq (keymap-lookup diff-review-file-command-map "s") #'magit-dash-review-submit))
           (should (eq (keymap-lookup diff-review-file-command-map "y") #'magit-dash-review-sync))
           (should (eq (keymap-lookup diff-review-file-command-map "m") #'execute-extended-diff-review-command))
-          (should (eq (keymap-lookup diff-review-file-mode-map "C-c , m")
+          (should (eq (keymap-lookup diff-review-file-mode-map "C-c - m")
                       #'execute-extended-diff-review-command))
           (should (eq (keymap-lookup diff-review-mode-map "e") #'magit-dash-review-send-to-agent))
           (should (eq (keymap-lookup diff-review-mode-map "h") #'magit-dash-review-stage-hitl))
