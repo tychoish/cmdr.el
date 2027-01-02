@@ -189,6 +189,15 @@
       (should upgrade)
       (should (eq (cmdr-spec-command-category upgrade) 'arch))
       (should (cmdr-spec-command-exclude-from-transient upgrade))))
+  (let* ((cmds (cmdr-spec-commands (cmdr-spec-get 'arch)))
+         (keys (delq nil (seq-map #'cmdr-spec-command-transient-key cmds))))
+    (dolist (cmd '(arch-install-packages
+                   arch-elp-install-packages
+                   arch-links-status
+                   arch-links-review
+                   arch-links-discover))
+      (should (seq-find (lambda (c) (eq (cmdr-spec-command-command c) cmd)) cmds)))
+    (should (= (length keys) (length (seq-uniq keys)))))
   (should (memq 'hitl-plan-mode
                 (cdr (assq 'popper-reference-buffers
                            (cmdr-spec-settings (cmdr-spec-get 'arch)))))))

@@ -525,6 +525,31 @@
                                 :transient-key "lm")
              (cmdr-spec-command :row 2
                                 :category arch
+                                :command arch-install-packages
+                                :description "install missing packages"
+                                :transient-key "lp")
+             (cmdr-spec-command :row 2
+                                :category arch
+                                :command arch-elp-install-packages
+                                :description "install configured ELP packages"
+                                :transient-key "le")
+             (cmdr-spec-command :row 2
+                                :category arch
+                                :command arch-links-status
+                                :description "inspect managed symlinks"
+                                :transient-key "ls")
+             (cmdr-spec-command :row 2
+                                :category arch
+                                :command arch-links-review
+                                :description "review symlink changes"
+                                :transient-key "lr")
+             (cmdr-spec-command :row 2
+                                :category arch
+                                :command arch-links-discover
+                                :description "discover untracked symlinks"
+                                :transient-key "ld")
+             (cmdr-spec-command :row 2
+                                :category arch
                                 :command arch-elp-upgrade-packages
                                 :description "upgrade configured packages"
                                 :exclude-from-transient t)))
